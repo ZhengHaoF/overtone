@@ -1183,5 +1183,19 @@
   "beiSuWithLabel": "배속 · {p1}",
   "wuFaDaKaiShiPinDiZhi": "동영상 주소를 열 수 없습니다",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "탄막을 불러오지 못했습니다. 닫았다가 다시 열어 주세요",
-  "huanYuan": "복원"
+  "huanYuan": "복원",
+  "yiJiLuShiChang": "총 재생 시간",
+  "changTingGeShou": "자주 듣는 아티스트",
+  "wei": "{p1}명",
+  "fuTingGeQuZhanBi": "반복 비율",
+  "zuiChangBoFang": "자주 재생된 곡",
+  "tianShi": "{p1}일",
+  "tingGeZuJi": "감상 발자국",
+  "zuJiShu": "{p1}개의 발자국",
+  "meiShouGeZuiHouChuXianDeRiQi": "곡마다 마지막으로 재생한 날",
+  "yanSeYueShenZuoJiYueDuo": "진할수록 곡이 많아요",
+  "yinYueShiZhong": "뮤직 시계",
+  "zuiMiJiDeShiKe": "가장 많이 듣는 시간",
+  "zuiChangTingZhuanJi": "자주 듣는 앨범",
+  "geShuCihuiFang": "{p1}곡, {p2}회 재생"
 }

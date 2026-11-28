@@ -4144,4 +4144,54 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get huanYuan => 'Restore';
+
+  @override
+  String get yiJiLuShiChang => 'Total listened';
+
+  @override
+  String get changTingGeShou => 'Top artists';
+
+  @override
+  String wei(Object p1) {
+    return '$p1';
+  }
+
+  @override
+  String get fuTingGeQuZhanBi => 'Replay share';
+
+  @override
+  String get zuiChangBoFang => 'Most played';
+
+  @override
+  String tianShi(Object p1) {
+    return '$p1 days';
+  }
+
+  @override
+  String get tingGeZuJi => 'Listening footprint';
+
+  @override
+  String zuJiShu(Object p1) {
+    return '$p1 footprints';
+  }
+
+  @override
+  String get meiShouGeZuiHouChuXianDeRiQi => 'Date each song was last played';
+
+  @override
+  String get yanSeYueShenZuoJiYueDuo => 'Darker means more songs';
+
+  @override
+  String get yinYueShiZhong => 'Music clock';
+
+  @override
+  String get zuiMiJiDeShiKe => 'Busiest time';
+
+  @override
+  String get zuiChangTingZhuanJi => 'Most revisited album';
+
+  @override
+  String geShuCihuiFang(Object p1, Object p2) {
+    return '$p1 songs, $p2 plays';
+  }
 }

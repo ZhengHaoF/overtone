@@ -4059,4 +4059,54 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get huanYuan => '복원';
+
+  @override
+  String get yiJiLuShiChang => '총 재생 시간';
+
+  @override
+  String get changTingGeShou => '자주 듣는 아티스트';
+
+  @override
+  String wei(Object p1) {
+    return '$p1명';
+  }
+
+  @override
+  String get fuTingGeQuZhanBi => '반복 비율';
+
+  @override
+  String get zuiChangBoFang => '자주 재생된 곡';
+
+  @override
+  String tianShi(Object p1) {
+    return '$p1일';
+  }
+
+  @override
+  String get tingGeZuJi => '감상 발자국';
+
+  @override
+  String zuJiShu(Object p1) {
+    return '$p1개의 발자국';
+  }
+
+  @override
+  String get meiShouGeZuiHouChuXianDeRiQi => '곡마다 마지막으로 재생한 날';
+
+  @override
+  String get yanSeYueShenZuoJiYueDuo => '진할수록 곡이 많아요';
+
+  @override
+  String get yinYueShiZhong => '뮤직 시계';
+
+  @override
+  String get zuiMiJiDeShiKe => '가장 많이 듣는 시간';
+
+  @override
+  String get zuiChangTingZhuanJi => '자주 듣는 앨범';
+
+  @override
+  String geShuCihuiFang(Object p1, Object p2) {
+    return '$p1곡, $p2회 재생';
+  }
 }

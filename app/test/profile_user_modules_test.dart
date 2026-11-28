@@ -107,8 +107,8 @@ void main() {
       final engine = FakeAudioPlayer();
       final store = await QueueStore.open();
       await store.clearHistory();
-      await store.appendHistory(_testTrack('h1', '夜曲', '周杰伦'));
-      await store.appendHistory(_testTrack('h2', '东风破', '周杰伦'));
+      await store.recordPlay(_testTrack('h1', '夜曲', '周杰伦'));
+      await store.recordPlay(_testTrack('h2', '东风破', '周杰伦'));
 
       final container = ProviderContainer(
         overrides: [
@@ -136,8 +136,16 @@ void main() {
       await tester.tap(find.text('听歌统计'));
       await tester.pumpAndSettle();
 
-      expect(find.text('近 7 天听歌频次'), findsOneWidget);
-      expect(find.text('听歌时段偏好'), findsOneWidget);
+      expect(find.text('听歌足迹'), findsOneWidget);
+      // 日历模块（5×7 网格）比旧 7 天柱图高，音乐时钟被推出默认测试视口——
+      // 与下方「常听歌手 TOP 榜」同款：先滚到可见再断言。
+      await tester.scrollUntilVisible(
+        find.text('音乐时钟'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('音乐时钟'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('常听歌手 TOP 榜'),
@@ -147,7 +155,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('常听歌手 TOP 榜'), findsOneWidget);
-      expect(find.text('周杰伦'), findsOneWidget);
+      // 统计口径升级后「周杰伦」出现 3 处：TOP 榜 1 行 + 最常播放两首的歌手列。
+      expect(find.text('周杰伦'), findsNWidgets(3));
     });
   });
 

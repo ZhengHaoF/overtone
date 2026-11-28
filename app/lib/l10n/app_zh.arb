@@ -1183,5 +1183,19 @@
   "beiSuWithLabel": "倍速 · {p1}",
   "wuFaDaKaiShiPinDiZhi": "无法打开视频地址",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "弹幕加载失败，请关闭后重开",
-  "huanYuan": "还原"
+  "huanYuan": "还原",
+  "yiJiLuShiChang": "已记录时长",
+  "changTingGeShou": "常听歌手",
+  "wei": "{p1} 位",
+  "fuTingGeQuZhanBi": "复听歌曲占比",
+  "zuiChangBoFang": "最常播放",
+  "tianShi": "{p1} 天",
+  "tingGeZuJi": "听歌足迹",
+  "zuJiShu": "{p1} 首足迹",
+  "meiShouGeZuiHouChuXianDeRiQi": "每首歌最后出现的日期",
+  "yanSeYueShenZuoJiYueDuo": "颜色越深，足迹越多",
+  "yinYueShiZhong": "音乐时钟",
+  "zuiMiJiDeShiKe": "最密集的时刻",
+  "zuiChangTingZhuanJi": "反复翻开的专辑",
+  "geShuCihuiFang": "{p1} 首歌，{p2} 次回访"
 }

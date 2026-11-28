@@ -287,6 +287,19 @@ class PlayerController extends Notifier<PlayerState> {
 
   /// 播放中周期性落盘当前位置（4s 一拍），暂停/退出时补一拍。
   Timer? _posSaveTimer;
+
+  /// 实听时长结算（口径对齐 EchoMusic）：位置样本只累计「实际推进的媒体时长」——
+  /// 暂停（样本停走）/ seek（重锚）/ 卡顿（位置不前进）天然不计；倍速按内容时长计。
+  /// pending 攒过阈值或到生命周期边界（暂停/切歌/出错/停止/销毁）时落库。
+  String? _listenKey;
+  int _listenAnchorMs = 0;
+  int _listenPendingMs = 0;
+
+  /// 单次实听采样段上限：超出视为 seek/换源，重锚不计数。
+  static const int _kListenChunkMaxMs = 5000;
+
+  /// 周期结算阈值；兼作强退/崩溃时的最大损失（与 EchoMusic 同为 60s）。
+  static const int _kListenFlushThresholdMs = 60000;
   int _sleepDeadlineMs = 0;
   String? _lastMediaSubtitle;
   int _bufferedMs = 0;
@@ -347,6 +360,8 @@ class PlayerController extends Notifier<PlayerState> {
       // Do not let that independent clock starve the actual UI cursor forever.
       // Still reject stale/backwards engine samples; seek resets this cursor.
       if (ms > position.value) position.value = ms;
+      // 实听采样（同享上方闸门：只统计当前源的样本，见 [_listenSample]）。
+      _listenSample(ms);
       // The engine sample is deliberately NOT forwarded to the media
       // session here. The MediaSession holds a snapshot, not a live value, and
       // positions must never be published out of order (AVRCP only refreshes
@@ -414,6 +429,8 @@ class PlayerController extends Notifier<PlayerState> {
       _stallTick?.cancel();
       _posSaveTimer?.cancel();
       _persistPosition();
+      // 尽最后一次力：把在播曲目的待入账实听时长结算掉。
+      unawaited(_listenFlush());
       position.dispose();
       _engine.dispose();
     });
@@ -542,6 +559,8 @@ class PlayerController extends Notifier<PlayerState> {
     ++_seq;
     _stopDemoTick();
     _stopPosSave();
+    // 停止即结算在播曲目的实听时长。
+    unawaited(_listenFlush());
     _wantPlaying = false;
     _ignoreEnginePlayUntil = DateTime.now().add(const Duration(seconds: 1));
     _sourceReady = false;
@@ -600,6 +619,8 @@ class PlayerController extends Notifier<PlayerState> {
       unawaited(ShuffleOrderStore.clear());
     }
     final seq = ++_seq;
+    // 先结算上一曲的待入账实听（此刻 state.current 还是旧曲）。
+    unawaited(_listenFlush());
     _sourceReady = false;
     _wantPlaying = true;
     _ignoreEnginePlayUntil = null;
@@ -623,6 +644,7 @@ class PlayerController extends Notifier<PlayerState> {
     );
     _syncBridge();
     unawaited(_persistQueue());
+    unawaited(_recordPlay());
     unawaited(_ensureLyrics());
     await _loadCurrent(seq: seq);
   }
@@ -673,15 +695,13 @@ class PlayerController extends Notifier<PlayerState> {
     return out.isEmpty ? null : out;
   }
 
+  /// 只持久化队列。播放历史已改到起点计数（见 [_recordPlay]）——
+  /// 原先挂在这里；换成累计语义后每次元数据刷新/洗牌重排都会被算一次播放。
   Future<void> _persistQueue() async {
     final store = _store;
     if (store == null) return;
     try {
       await store.saveQueue(state.queue, state.currentIndex, state.mode.name);
-      final track = state.current;
-      if (track != null) {
-        await store.appendHistory(track);
-      }
     } catch (_) {}
   }
 
@@ -1051,6 +1071,56 @@ class PlayerController extends Notifier<PlayerState> {
     unawaited(PlaybackPositionStore.save(track.identityKey, position.value));
   }
 
+  /// 实听采样：媒体位置推进了多少就累计多少（倍速按内容时长计）。
+  /// 倒退或超过 [_kListenChunkMaxMs] 的跳变视为 seek/换源，重锚不计数。
+  void _listenSample(int ms) {
+    final track = state.current;
+    if (track == null) return;
+    final key = track.identityKey;
+    if (_listenKey != key) {
+      // 换源（新曲 / 同曲重载）：锚到新源首个样本。
+      _listenKey = key;
+      _listenAnchorMs = ms;
+      return;
+    }
+    final delta = ms - _listenAnchorMs;
+    if (delta > 0 && delta <= _kListenChunkMaxMs) {
+      _listenPendingMs += delta;
+      _listenAnchorMs = ms;
+      if (_listenPendingMs >= _kListenFlushThresholdMs) {
+        unawaited(_listenFlush());
+      }
+    } else {
+      // 倒退（seek 回绕已在 seekTo 重锚）或异常跳变：重锚不计入。
+      _listenAnchorMs = ms;
+    }
+  }
+
+  /// 把待入账实听时长写库（条目 listenedMs + 终身聚合）。
+  /// 亚秒噪声不入账；调用点覆盖所有生命周期边界。
+  Future<void> _listenFlush() async {
+    final track = state.current;
+    final store = _store;
+    final pending = _listenPendingMs;
+    _listenPendingMs = 0;
+    if (track == null || store == null || pending < 1000) return;
+    try {
+      await store.addListenTime(track, pending);
+    } catch (_) {}
+  }
+
+  /// 播放记录：新曲目开始（切歌 / 新队列起点）时记一次播放（playCount +1）。
+  /// 口径 = 用户播放意图（近似 EchoMusic trackchange；加载失败也计）。
+  /// 冷启动恢复 / 换音质重载不经过这里，不会重复计数。
+  Future<void> _recordPlay() async {
+    final track = state.current;
+    final store = _store;
+    if (track == null || store == null) return;
+    try {
+      await store.recordPlay(track);
+    } catch (_) {}
+  }
+
   /// New source is live: re-accept engine samples at the loaded source's cursor.
   /// Track switches start at zero; same-track quality reloads keep their seek.
   void _armEnginePositionAfterLoad() {
@@ -1233,6 +1303,8 @@ class PlayerController extends Notifier<PlayerState> {
       }
       _stopDemoTick();
       _persistPosition();
+      // 暂停即结算本段实听时长。
+      unawaited(_listenFlush());
       _stopPosSave();
       state = state.copyWith(display: PlayerDisplayState.paused);
       _syncBridge();
@@ -1344,6 +1416,8 @@ class PlayerController extends Notifier<PlayerState> {
       if (state.mode == PlayerLoopMode.order) {
         await _engine.pause();
         _stopDemoTick();
+        // 队列播完停靠：结算本段实听。
+        unawaited(_listenFlush());
         _zeroCursor();
         state = state.copyWith(
           display: PlayerDisplayState.paused,
@@ -1384,6 +1458,8 @@ class PlayerController extends Notifier<PlayerState> {
 
   Future<void> _jumpTo(int index) async {
     final seq = ++_seq;
+    // 先结算旧曲的待入账实听（此刻 state.current 还是旧曲）。
+    unawaited(_listenFlush());
     _resumeSeekMs = null;
     unawaited(PlaybackPositionStore.clear());
     _lyricsInFlightKey = null;
@@ -1398,6 +1474,7 @@ class PlayerController extends Notifier<PlayerState> {
       lyricsStatus: LyricsStatus.loading,
     );
     unawaited(_persistQueue());
+    unawaited(_recordPlay());
     unawaited(_ensureLyrics());
     await _loadCurrent(seq: seq);
   }
@@ -1437,6 +1514,8 @@ class PlayerController extends Notifier<PlayerState> {
     }
     // A seek is an intentional jump, so reset the monotonic guard with it.
     _resetMediaPosition(clamped);
+    // 实听锚点随 seek 重置：跳过的片段不计入。
+    _listenAnchorMs = clamped;
     _publishMediaPosition(clamped, force: true);
   }
 
@@ -1556,6 +1635,8 @@ class PlayerController extends Notifier<PlayerState> {
   }) {
     final text = message ?? l10n.boFangChuCuo;
     _stopPosSave();
+    // 出错即结算本段实听（EchoMusic 同口径：error 也 flush）。
+    unawaited(_listenFlush());
     if (kind == PlayerErrorKind.loginRequired) {
       // 登录错误不是「这首歌坏了」：不累计连挂次数、不自动跳歌，
       // 否则队列里连试三首后用户仍不知道真正原因是未登录。
@@ -1593,6 +1674,8 @@ class PlayerController extends Notifier<PlayerState> {
       }
       // Demo path is 2.5 Hz — safe to mirror into state for tests / snapshot.
       position.value = nextPos;
+      // 演示路径没有引擎样本，直接按游标采样实听。
+      _listenSample(nextPos);
       state = state.copyWith(positionMs: nextPos);
       // Keep MediaSession/Bluetooth progress in sync for non-engine demo tracks.
       _publishMediaPosition(nextPos);

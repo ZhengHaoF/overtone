@@ -1183,5 +1183,19 @@
   "beiSuWithLabel": "再生速度 · {p1}",
   "wuFaDaKaiShiPinDiZhi": "動画 URL を開けません",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "弾幕の読み込みに失敗しました。閉じてから再度開いてください",
-  "huanYuan": "復元"
+  "huanYuan": "復元",
+  "yiJiLuShiChang": "累計再生時間",
+  "changTingGeShou": "よく聴くアーティスト",
+  "wei": "{p1} 人",
+  "fuTingGeQuZhanBi": "リピート率",
+  "zuiChangBoFang": "よく再生される曲",
+  "tianShi": "{p1} 日",
+  "tingGeZuJi": "リスニングの足跡",
+  "zuJiShu": "{p1} 足跡",
+  "meiShouGeZuiHouChuXianDeRiQi": "各曲が最後に再生された日",
+  "yanSeYueShenZuoJiYueDuo": "濃いほど曲が多い",
+  "yinYueShiZhong": "ミュージッククロック",
+  "zuiMiJiDeShiKe": "最も聴いた時間",
+  "zuiChangTingZhuanJi": "よく聴くアルバム",
+  "geShuCihuiFang": "{p1} 曲・{p2} 回再生"
 }

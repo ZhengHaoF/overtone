@@ -61,16 +61,24 @@ class QueueStore {
     return q;
   }
 
-  Future<void> appendHistory(Track track) async {
-    await _db.appendHistory(track);
+  /// 记一次播放（同曲 upsert：playCount +1、playedAt 提到本次；缓存同步去重置顶）。
+  Future<void> recordPlay(Track track) async {
+    await _db.recordPlay(track);
     final next = [
       track,
       ..._historyCache.where((t) => t.identityKey != track.identityKey),
     ];
-    _historyCache = next.length > 200
-        ? next.sublist(0, 200)
+    _historyCache = next.length > OvertoneDb.kHistoryCap
+        ? next.sublist(0, OvertoneDb.kHistoryCap)
         : List.unmodifiable(next);
   }
+
+  /// 实听时长入账：条目 listenedMs 与终身聚合同步累加（见 [OvertoneDb.addListenTime]）。
+  Future<void> addListenTime(Track track, int listenedMs) =>
+      _db.addListenTime(track.id, track.platform, listenedMs);
+
+  /// 终身实听毫秒（独立聚合；不随历史裁剪/删除/清空减少）。
+  Future<int> loadListenTotalMs() => _db.readListenTotalMs();
 
   List<Track> loadHistory() => _historyCache;
 
@@ -80,7 +88,7 @@ class QueueStore {
     return h;
   }
 
-  /// Distinct tracks in history (capped at 200 by [OvertoneDb.appendHistory]).
+  /// Distinct tracks in history (capped at 1000 by [OvertoneDb.recordPlay]).
   /// Prefer this over `loadHistoryAsync().length` when only a count is shown.
   Future<int> historyCount() => _db.countHistory();
 

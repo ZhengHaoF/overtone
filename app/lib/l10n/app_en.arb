@@ -1183,5 +1183,19 @@
   "beiSuWithLabel": "Speed · {p1}",
   "wuFaDaKaiShiPinDiZhi": "Cannot open the video URL",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "Danmaku failed to load. Close and reopen it.",
-  "huanYuan": "Restore"
+  "huanYuan": "Restore",
+  "yiJiLuShiChang": "Total listened",
+  "changTingGeShou": "Top artists",
+  "wei": "{p1}",
+  "fuTingGeQuZhanBi": "Replay share",
+  "zuiChangBoFang": "Most played",
+  "tianShi": "{p1} days",
+  "tingGeZuJi": "Listening footprint",
+  "zuJiShu": "{p1} footprints",
+  "meiShouGeZuiHouChuXianDeRiQi": "Date each song was last played",
+  "yanSeYueShenZuoJiYueDuo": "Darker means more songs",
+  "yinYueShiZhong": "Music clock",
+  "zuiMiJiDeShiKe": "Busiest time",
+  "zuiChangTingZhuanJi": "Most revisited album",
+  "geShuCihuiFang": "{p1} songs, {p2} plays"
 }

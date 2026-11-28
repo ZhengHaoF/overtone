@@ -74,13 +74,13 @@ void main() {
   });
 
   test('R07 SQLite retains identical ids from different platforms', () async {
-    await db.appendHistory(_track());
-    await db.appendHistory(_track(platform: MusicPlatform.netease));
+    await db.recordPlay(_track());
+    await db.recordPlay(_track(platform: MusicPlatform.netease));
     expect((await db.readHistory()).map((t) => t.identityKey).toSet(), {
       'kugou:42',
       'netease:42',
     });
-    await db.appendHistory(_track().copyWith(name: 'replayed'));
+    await db.recordPlay(_track().copyWith(name: 'replayed'));
     expect(await db.countHistory(), 2);
     expect(
       (await db.readHistory())
@@ -93,8 +93,8 @@ void main() {
 
   test('R07 store cache and deletion are scoped to platform', () async {
     final store = await QueueStore.open();
-    await store.appendHistory(_track());
-    await store.appendHistory(_track(platform: MusicPlatform.netease));
+    await store.recordPlay(_track());
+    await store.recordPlay(_track(platform: MusicPlatform.netease));
     expect(store.loadHistory(), hasLength(2));
     await store.deleteHistory('42', platform: MusicPlatform.netease);
     expect(store.loadHistory().single.identityKey, 'kugou:42');
@@ -104,7 +104,7 @@ void main() {
   test(
     'R07 history primary key includes platform even for equal timestamps',
     () async {
-      await db.appendHistory(_track());
+      await db.recordPlay(_track());
       final row = await db
           .customSelect('SELECT * FROM history_tracks')
           .getSingle();
@@ -112,7 +112,7 @@ void main() {
       await db.customStatement(
         'INSERT INTO history_tracks SELECT track_metadata, played_at, track_id, '
         "name, artist, album, cover_url, duration_ms, hash, album_id, mix_song_id, "
-        "quality, is_vip, 'netease' FROM history_tracks",
+        "quality, is_vip, 'netease', play_count, listened_ms FROM history_tracks",
       );
       expect(
         (await db.readHistoryEntries()).map((e) => e.playedAt),
@@ -130,7 +130,7 @@ void main() {
       final queue = (await db.readQueue())!;
       expect(queue.mode, 'shuffle');
       _expectComplete(queue.queue.single, track);
-      await db.appendHistory(track);
+      await db.recordPlay(track);
       _expectComplete((await db.readHistory()).single, track);
       _expectComplete((await db.readHistoryEntries()).single.track, track);
       expect(queue.queue.single.isCloudTrack, isTrue);
@@ -193,8 +193,8 @@ void main() {
         );
         await migrated.writeQueue([_track()], 0, 'order');
         _expectComplete((await migrated.readQueue())!.queue.single, _track());
-        await migrated.appendHistory(_track());
-        await migrated.appendHistory(_track(platform: MusicPlatform.netease));
+        await migrated.recordPlay(_track());
+        await migrated.recordPlay(_track(platform: MusicPlatform.netease));
         expect(await migrated.countHistory(), 2);
       } finally {
         await migrated.close();

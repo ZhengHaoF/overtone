@@ -1202,6 +1202,30 @@ class $HistoryTracksTable extends HistoryTracks
     requiredDuringInsert: false,
     defaultValue: const Constant('kugou'),
   );
+  static const VerificationMeta _playCountMeta = const VerificationMeta(
+    'playCount',
+  );
+  @override
+  late final GeneratedColumn<int> playCount = GeneratedColumn<int>(
+    'play_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _listenedMsMeta = const VerificationMeta(
+    'listenedMs',
+  );
+  @override
+  late final GeneratedColumn<int> listenedMs = GeneratedColumn<int>(
+    'listened_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     trackMetadata,
@@ -1218,6 +1242,8 @@ class $HistoryTracksTable extends HistoryTracks
     quality,
     isVip,
     platformName,
+    playCount,
+    listenedMs,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1345,6 +1371,18 @@ class $HistoryTracksTable extends HistoryTracks
         ),
       );
     }
+    if (data.containsKey('play_count')) {
+      context.handle(
+        _playCountMeta,
+        playCount.isAcceptableOrUnknown(data['play_count']!, _playCountMeta),
+      );
+    }
+    if (data.containsKey('listened_ms')) {
+      context.handle(
+        _listenedMsMeta,
+        listenedMs.isAcceptableOrUnknown(data['listened_ms']!, _listenedMsMeta),
+      );
+    }
     return context;
   }
 
@@ -1410,6 +1448,14 @@ class $HistoryTracksTable extends HistoryTracks
         DriftSqlType.string,
         data['${effectivePrefix}platform_name'],
       )!,
+      playCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}play_count'],
+      )!,
+      listenedMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}listened_ms'],
+      )!,
     );
   }
 
@@ -1436,6 +1482,12 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
 
   /// MusicPlatform.wireName；旧库迁移默认 kugou。
   final String platformName;
+
+  /// 本地累计播放次数（同曲重播 +1；老库迁移默认 1）。
+  final int playCount;
+
+  /// 本地累计实听毫秒（实听结算周期入账；老数据从 0 起算）。
+  final int listenedMs;
   const HistoryTrack({
     required this.trackMetadata,
     required this.playedAt,
@@ -1451,6 +1503,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
     required this.quality,
     required this.isVip,
     required this.platformName,
+    required this.playCount,
+    required this.listenedMs,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1469,6 +1523,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
     map['quality'] = Variable<String>(quality);
     map['is_vip'] = Variable<bool>(isVip);
     map['platform_name'] = Variable<String>(platformName);
+    map['play_count'] = Variable<int>(playCount);
+    map['listened_ms'] = Variable<int>(listenedMs);
     return map;
   }
 
@@ -1488,6 +1544,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
       quality: Value(quality),
       isVip: Value(isVip),
       platformName: Value(platformName),
+      playCount: Value(playCount),
+      listenedMs: Value(listenedMs),
     );
   }
 
@@ -1511,6 +1569,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
       quality: serializer.fromJson<String>(json['quality']),
       isVip: serializer.fromJson<bool>(json['isVip']),
       platformName: serializer.fromJson<String>(json['platformName']),
+      playCount: serializer.fromJson<int>(json['playCount']),
+      listenedMs: serializer.fromJson<int>(json['listenedMs']),
     );
   }
   @override
@@ -1531,6 +1591,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
       'quality': serializer.toJson<String>(quality),
       'isVip': serializer.toJson<bool>(isVip),
       'platformName': serializer.toJson<String>(platformName),
+      'playCount': serializer.toJson<int>(playCount),
+      'listenedMs': serializer.toJson<int>(listenedMs),
     };
   }
 
@@ -1549,6 +1611,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
     String? quality,
     bool? isVip,
     String? platformName,
+    int? playCount,
+    int? listenedMs,
   }) => HistoryTrack(
     trackMetadata: trackMetadata ?? this.trackMetadata,
     playedAt: playedAt ?? this.playedAt,
@@ -1564,6 +1628,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
     quality: quality ?? this.quality,
     isVip: isVip ?? this.isVip,
     platformName: platformName ?? this.platformName,
+    playCount: playCount ?? this.playCount,
+    listenedMs: listenedMs ?? this.listenedMs,
   );
   HistoryTrack copyWithCompanion(HistoryTracksCompanion data) {
     return HistoryTrack(
@@ -1587,6 +1653,10 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
       platformName: data.platformName.present
           ? data.platformName.value
           : this.platformName,
+      playCount: data.playCount.present ? data.playCount.value : this.playCount,
+      listenedMs: data.listenedMs.present
+          ? data.listenedMs.value
+          : this.listenedMs,
     );
   }
 
@@ -1606,7 +1676,9 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
           ..write('mixSongId: $mixSongId, ')
           ..write('quality: $quality, ')
           ..write('isVip: $isVip, ')
-          ..write('platformName: $platformName')
+          ..write('platformName: $platformName, ')
+          ..write('playCount: $playCount, ')
+          ..write('listenedMs: $listenedMs')
           ..write(')'))
         .toString();
   }
@@ -1627,6 +1699,8 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
     quality,
     isVip,
     platformName,
+    playCount,
+    listenedMs,
   );
   @override
   bool operator ==(Object other) =>
@@ -1645,7 +1719,9 @@ class HistoryTrack extends DataClass implements Insertable<HistoryTrack> {
           other.mixSongId == this.mixSongId &&
           other.quality == this.quality &&
           other.isVip == this.isVip &&
-          other.platformName == this.platformName);
+          other.platformName == this.platformName &&
+          other.playCount == this.playCount &&
+          other.listenedMs == this.listenedMs);
 }
 
 class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
@@ -1663,6 +1739,8 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
   final Value<String> quality;
   final Value<bool> isVip;
   final Value<String> platformName;
+  final Value<int> playCount;
+  final Value<int> listenedMs;
   final Value<int> rowid;
   const HistoryTracksCompanion({
     this.trackMetadata = const Value.absent(),
@@ -1679,6 +1757,8 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
     this.quality = const Value.absent(),
     this.isVip = const Value.absent(),
     this.platformName = const Value.absent(),
+    this.playCount = const Value.absent(),
+    this.listenedMs = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   HistoryTracksCompanion.insert({
@@ -1696,6 +1776,8 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
     required String quality,
     required bool isVip,
     this.platformName = const Value.absent(),
+    this.playCount = const Value.absent(),
+    this.listenedMs = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : playedAt = Value(playedAt),
        trackId = Value(trackId),
@@ -1724,6 +1806,8 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
     Expression<String>? quality,
     Expression<bool>? isVip,
     Expression<String>? platformName,
+    Expression<int>? playCount,
+    Expression<int>? listenedMs,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1741,6 +1825,8 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
       if (quality != null) 'quality': quality,
       if (isVip != null) 'is_vip': isVip,
       if (platformName != null) 'platform_name': platformName,
+      if (playCount != null) 'play_count': playCount,
+      if (listenedMs != null) 'listened_ms': listenedMs,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1760,6 +1846,8 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
     Value<String>? quality,
     Value<bool>? isVip,
     Value<String>? platformName,
+    Value<int>? playCount,
+    Value<int>? listenedMs,
     Value<int>? rowid,
   }) {
     return HistoryTracksCompanion(
@@ -1777,6 +1865,8 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
       quality: quality ?? this.quality,
       isVip: isVip ?? this.isVip,
       platformName: platformName ?? this.platformName,
+      playCount: playCount ?? this.playCount,
+      listenedMs: listenedMs ?? this.listenedMs,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1826,6 +1916,12 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
     if (platformName.present) {
       map['platform_name'] = Variable<String>(platformName.value);
     }
+    if (playCount.present) {
+      map['play_count'] = Variable<int>(playCount.value);
+    }
+    if (listenedMs.present) {
+      map['listened_ms'] = Variable<int>(listenedMs.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1849,7 +1945,198 @@ class HistoryTracksCompanion extends UpdateCompanion<HistoryTrack> {
           ..write('quality: $quality, ')
           ..write('isVip: $isVip, ')
           ..write('platformName: $platformName, ')
+          ..write('playCount: $playCount, ')
+          ..write('listenedMs: $listenedMs, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ListenTotalsTable extends ListenTotals
+    with TableInfo<$ListenTotalsTable, ListenTotal> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ListenTotalsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalMsMeta = const VerificationMeta(
+    'totalMs',
+  );
+  @override
+  late final GeneratedColumn<int> totalMs = GeneratedColumn<int>(
+    'total_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, totalMs];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'listen_totals';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ListenTotal> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('total_ms')) {
+      context.handle(
+        _totalMsMeta,
+        totalMs.isAcceptableOrUnknown(data['total_ms']!, _totalMsMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ListenTotal map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ListenTotal(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      totalMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $ListenTotalsTable createAlias(String alias) {
+    return $ListenTotalsTable(attachedDatabase, alias);
+  }
+}
+
+class ListenTotal extends DataClass implements Insertable<ListenTotal> {
+  final int id;
+  final int totalMs;
+  const ListenTotal({required this.id, required this.totalMs});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['total_ms'] = Variable<int>(totalMs);
+    return map;
+  }
+
+  ListenTotalsCompanion toCompanion(bool nullToAbsent) {
+    return ListenTotalsCompanion(id: Value(id), totalMs: Value(totalMs));
+  }
+
+  factory ListenTotal.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ListenTotal(
+      id: serializer.fromJson<int>(json['id']),
+      totalMs: serializer.fromJson<int>(json['totalMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'totalMs': serializer.toJson<int>(totalMs),
+    };
+  }
+
+  ListenTotal copyWith({int? id, int? totalMs}) =>
+      ListenTotal(id: id ?? this.id, totalMs: totalMs ?? this.totalMs);
+  ListenTotal copyWithCompanion(ListenTotalsCompanion data) {
+    return ListenTotal(
+      id: data.id.present ? data.id.value : this.id,
+      totalMs: data.totalMs.present ? data.totalMs.value : this.totalMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ListenTotal(')
+          ..write('id: $id, ')
+          ..write('totalMs: $totalMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, totalMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ListenTotal &&
+          other.id == this.id &&
+          other.totalMs == this.totalMs);
+}
+
+class ListenTotalsCompanion extends UpdateCompanion<ListenTotal> {
+  final Value<int> id;
+  final Value<int> totalMs;
+  const ListenTotalsCompanion({
+    this.id = const Value.absent(),
+    this.totalMs = const Value.absent(),
+  });
+  ListenTotalsCompanion.insert({
+    this.id = const Value.absent(),
+    this.totalMs = const Value.absent(),
+  });
+  static Insertable<ListenTotal> custom({
+    Expression<int>? id,
+    Expression<int>? totalMs,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (totalMs != null) 'total_ms': totalMs,
+    });
+  }
+
+  ListenTotalsCompanion copyWith({Value<int>? id, Value<int>? totalMs}) {
+    return ListenTotalsCompanion(
+      id: id ?? this.id,
+      totalMs: totalMs ?? this.totalMs,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (totalMs.present) {
+      map['total_ms'] = Variable<int>(totalMs.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ListenTotalsCompanion(')
+          ..write('id: $id, ')
+          ..write('totalMs: $totalMs')
           ..write(')'))
         .toString();
   }
@@ -1861,6 +2148,7 @@ abstract class _$OvertoneDb extends GeneratedDatabase {
   late final $QueueTracksTable queueTracks = $QueueTracksTable(this);
   late final $QueueMetaTable queueMeta = $QueueMetaTable(this);
   late final $HistoryTracksTable historyTracks = $HistoryTracksTable(this);
+  late final $ListenTotalsTable listenTotals = $ListenTotalsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1869,6 +2157,7 @@ abstract class _$OvertoneDb extends GeneratedDatabase {
     queueTracks,
     queueMeta,
     historyTracks,
+    listenTotals,
   ];
 }
 
@@ -2432,6 +2721,8 @@ typedef $$HistoryTracksTableCreateCompanionBuilder =
       required String quality,
       required bool isVip,
       Value<String> platformName,
+      Value<int> playCount,
+      Value<int> listenedMs,
       Value<int> rowid,
     });
 typedef $$HistoryTracksTableUpdateCompanionBuilder =
@@ -2450,6 +2741,8 @@ typedef $$HistoryTracksTableUpdateCompanionBuilder =
       Value<String> quality,
       Value<bool> isVip,
       Value<String> platformName,
+      Value<int> playCount,
+      Value<int> listenedMs,
       Value<int> rowid,
     });
 
@@ -2529,6 +2822,16 @@ class $$HistoryTracksTableFilterComposer
 
   ColumnFilters<String> get platformName => $composableBuilder(
     column: $table.platformName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get playCount => $composableBuilder(
+    column: $table.playCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get listenedMs => $composableBuilder(
+    column: $table.listenedMs,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2611,6 +2914,16 @@ class $$HistoryTracksTableOrderingComposer
     column: $table.platformName,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get playCount => $composableBuilder(
+    column: $table.playCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get listenedMs => $composableBuilder(
+    column: $table.listenedMs,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$HistoryTracksTableAnnotationComposer
@@ -2669,6 +2982,14 @@ class $$HistoryTracksTableAnnotationComposer
     column: $table.platformName,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get playCount =>
+      $composableBuilder(column: $table.playCount, builder: (column) => column);
+
+  GeneratedColumn<int> get listenedMs => $composableBuilder(
+    column: $table.listenedMs,
+    builder: (column) => column,
+  );
 }
 
 class $$HistoryTracksTableTableManager
@@ -2716,6 +3037,8 @@ class $$HistoryTracksTableTableManager
                 Value<String> quality = const Value.absent(),
                 Value<bool> isVip = const Value.absent(),
                 Value<String> platformName = const Value.absent(),
+                Value<int> playCount = const Value.absent(),
+                Value<int> listenedMs = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => HistoryTracksCompanion(
                 trackMetadata: trackMetadata,
@@ -2732,6 +3055,8 @@ class $$HistoryTracksTableTableManager
                 quality: quality,
                 isVip: isVip,
                 platformName: platformName,
+                playCount: playCount,
+                listenedMs: listenedMs,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2750,6 +3075,8 @@ class $$HistoryTracksTableTableManager
                 required String quality,
                 required bool isVip,
                 Value<String> platformName = const Value.absent(),
+                Value<int> playCount = const Value.absent(),
+                Value<int> listenedMs = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => HistoryTracksCompanion.insert(
                 trackMetadata: trackMetadata,
@@ -2766,6 +3093,8 @@ class $$HistoryTracksTableTableManager
                 quality: quality,
                 isVip: isVip,
                 platformName: platformName,
+                playCount: playCount,
+                listenedMs: listenedMs,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -2802,6 +3131,140 @@ typedef $$HistoryTracksTableProcessedTableManager =
       HistoryTrack,
       PrefetchHooks Function()
     >;
+typedef $$ListenTotalsTableCreateCompanionBuilder =
+    ListenTotalsCompanion Function({Value<int> id, Value<int> totalMs});
+typedef $$ListenTotalsTableUpdateCompanionBuilder =
+    ListenTotalsCompanion Function({Value<int> id, Value<int> totalMs});
+
+class $$ListenTotalsTableFilterComposer
+    extends Composer<_$OvertoneDb, $ListenTotalsTable> {
+  $$ListenTotalsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalMs => $composableBuilder(
+    column: $table.totalMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ListenTotalsTableOrderingComposer
+    extends Composer<_$OvertoneDb, $ListenTotalsTable> {
+  $$ListenTotalsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalMs => $composableBuilder(
+    column: $table.totalMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ListenTotalsTableAnnotationComposer
+    extends Composer<_$OvertoneDb, $ListenTotalsTable> {
+  $$ListenTotalsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get totalMs =>
+      $composableBuilder(column: $table.totalMs, builder: (column) => column);
+}
+
+class $$ListenTotalsTableTableManager
+    extends
+        RootTableManager<
+          _$OvertoneDb,
+          $ListenTotalsTable,
+          ListenTotal,
+          $$ListenTotalsTableFilterComposer,
+          $$ListenTotalsTableOrderingComposer,
+          $$ListenTotalsTableAnnotationComposer,
+          $$ListenTotalsTableCreateCompanionBuilder,
+          $$ListenTotalsTableUpdateCompanionBuilder,
+          (
+            ListenTotal,
+            BaseReferences<_$OvertoneDb, $ListenTotalsTable, ListenTotal>,
+          ),
+          ListenTotal,
+          PrefetchHooks Function()
+        > {
+  $$ListenTotalsTableTableManager(_$OvertoneDb db, $ListenTotalsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ListenTotalsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ListenTotalsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ListenTotalsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> totalMs = const Value.absent(),
+              }) => ListenTotalsCompanion(id: id, totalMs: totalMs),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> totalMs = const Value.absent(),
+              }) => ListenTotalsCompanion.insert(id: id, totalMs: totalMs),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ListenTotalsTable, ListenTotal>(table),
+                  BaseReferences<_$OvertoneDb, $ListenTotalsTable, ListenTotal>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ListenTotalsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$OvertoneDb,
+      $ListenTotalsTable,
+      ListenTotal,
+      $$ListenTotalsTableFilterComposer,
+      $$ListenTotalsTableOrderingComposer,
+      $$ListenTotalsTableAnnotationComposer,
+      $$ListenTotalsTableCreateCompanionBuilder,
+      $$ListenTotalsTableUpdateCompanionBuilder,
+      (
+        ListenTotal,
+        BaseReferences<_$OvertoneDb, $ListenTotalsTable, ListenTotal>,
+      ),
+      ListenTotal,
+      PrefetchHooks Function()
+    >;
 
 class $OvertoneDbManager {
   final _$OvertoneDb _db;
@@ -2812,4 +3275,6 @@ class $OvertoneDbManager {
       $$QueueMetaTableTableManager(_db, _db.queueMeta);
   $$HistoryTracksTableTableManager get historyTracks =>
       $$HistoryTracksTableTableManager(_db, _db.historyTracks);
+  $$ListenTotalsTableTableManager get listenTotals =>
+      $$ListenTotalsTableTableManager(_db, _db.listenTotals);
 }

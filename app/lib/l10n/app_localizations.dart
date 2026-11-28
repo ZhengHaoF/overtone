@@ -7205,6 +7205,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'还原'**
   String get huanYuan;
+
+  /// No description provided for @yiJiLuShiChang.
+  ///
+  /// In zh, this message translates to:
+  /// **'已记录时长'**
+  String get yiJiLuShiChang;
+
+  /// No description provided for @changTingGeShou.
+  ///
+  /// In zh, this message translates to:
+  /// **'常听歌手'**
+  String get changTingGeShou;
+
+  /// No description provided for @wei.
+  ///
+  /// In zh, this message translates to:
+  /// **'{p1} 位'**
+  String wei(Object p1);
+
+  /// No description provided for @fuTingGeQuZhanBi.
+  ///
+  /// In zh, this message translates to:
+  /// **'复听歌曲占比'**
+  String get fuTingGeQuZhanBi;
+
+  /// No description provided for @zuiChangBoFang.
+  ///
+  /// In zh, this message translates to:
+  /// **'最常播放'**
+  String get zuiChangBoFang;
+
+  /// No description provided for @tianShi.
+  ///
+  /// In zh, this message translates to:
+  /// **'{p1} 天'**
+  String tianShi(Object p1);
+
+  /// No description provided for @tingGeZuJi.
+  ///
+  /// In zh, this message translates to:
+  /// **'听歌足迹'**
+  String get tingGeZuJi;
+
+  /// No description provided for @zuJiShu.
+  ///
+  /// In zh, this message translates to:
+  /// **'{p1} 首足迹'**
+  String zuJiShu(Object p1);
+
+  /// No description provided for @meiShouGeZuiHouChuXianDeRiQi.
+  ///
+  /// In zh, this message translates to:
+  /// **'每首歌最后出现的日期'**
+  String get meiShouGeZuiHouChuXianDeRiQi;
+
+  /// No description provided for @yanSeYueShenZuoJiYueDuo.
+  ///
+  /// In zh, this message translates to:
+  /// **'颜色越深，足迹越多'**
+  String get yanSeYueShenZuoJiYueDuo;
+
+  /// No description provided for @yinYueShiZhong.
+  ///
+  /// In zh, this message translates to:
+  /// **'音乐时钟'**
+  String get yinYueShiZhong;
+
+  /// No description provided for @zuiMiJiDeShiKe.
+  ///
+  /// In zh, this message translates to:
+  /// **'最密集的时刻'**
+  String get zuiMiJiDeShiKe;
+
+  /// No description provided for @zuiChangTingZhuanJi.
+  ///
+  /// In zh, this message translates to:
+  /// **'反复翻开的专辑'**
+  String get zuiChangTingZhuanJi;
+
+  /// No description provided for @geShuCihuiFang.
+  ///
+  /// In zh, this message translates to:
+  /// **'{p1} 首歌，{p2} 次回访'**
+  String geShuCihuiFang(Object p1, Object p2);
 }
 
 class _AppLocalizationsDelegate

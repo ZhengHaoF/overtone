@@ -4005,4 +4005,54 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get huanYuan => '还原';
+
+  @override
+  String get yiJiLuShiChang => '已记录时长';
+
+  @override
+  String get changTingGeShou => '常听歌手';
+
+  @override
+  String wei(Object p1) {
+    return '$p1 位';
+  }
+
+  @override
+  String get fuTingGeQuZhanBi => '复听歌曲占比';
+
+  @override
+  String get zuiChangBoFang => '最常播放';
+
+  @override
+  String tianShi(Object p1) {
+    return '$p1 天';
+  }
+
+  @override
+  String get tingGeZuJi => '听歌足迹';
+
+  @override
+  String zuJiShu(Object p1) {
+    return '$p1 首足迹';
+  }
+
+  @override
+  String get meiShouGeZuiHouChuXianDeRiQi => '每首歌最后出现的日期';
+
+  @override
+  String get yanSeYueShenZuoJiYueDuo => '颜色越深，足迹越多';
+
+  @override
+  String get yinYueShiZhong => '音乐时钟';
+
+  @override
+  String get zuiMiJiDeShiKe => '最密集的时刻';
+
+  @override
+  String get zuiChangTingZhuanJi => '反复翻开的专辑';
+
+  @override
+  String geShuCihuiFang(Object p1, Object p2) {
+    return '$p1 首歌，$p2 次回访';
+  }
 }

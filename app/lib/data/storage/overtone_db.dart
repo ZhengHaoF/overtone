@@ -65,15 +65,45 @@ class HistoryTracks extends Table {
   /// MusicPlatform.wireName；旧库迁移默认 kugou。
   TextColumn get platformName => text().withDefault(const Constant('kugou'))();
 
+  /// 本地累计播放次数（同曲重播 +1；老库迁移默认 1）。
+  IntColumn get playCount => integer().withDefault(const Constant(1))();
+
+  /// 本地累计实听毫秒（实听结算周期入账；老数据从 0 起算）。
+  IntColumn get listenedMs => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {playedAt, platformName, trackId};
 }
 
+/// 终身实听时长聚合（单行 id=0）。独立于 [HistoryTracks]：历史裁剪 /
+/// 单条删除 / 清空历史都不动它，数字只增不减（对齐 EchoMusic 独立
+/// 聚合存储：不随历史裁剪、单条删除或清空历史而减少）。
+class ListenTotals extends Table {
+  IntColumn get id => integer()();
+  IntColumn get totalMs => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 class HistoryEntry {
-  const HistoryEntry({required this.track, required this.playedAt});
+  const HistoryEntry({
+    required this.track,
+    required this.playedAt,
+    this.playCount = 1,
+    this.listenedMs = 0,
+  });
 
   final Track track;
+
+  /// 最后播放时间戳（ms）。
   final int playedAt;
+
+  /// 本地累计播放次数。
+  final int playCount;
+
+  /// 本地累计实听毫秒。
+  final int listenedMs;
 }
 
 Track _trackFrom({
@@ -141,14 +171,14 @@ List<Track> _decodePrefsList(String? raw) {
   }
 }
 
-@DriftDatabase(tables: [QueueTracks, QueueMeta, HistoryTracks])
+@DriftDatabase(tables: [QueueTracks, QueueMeta, HistoryTracks, ListenTotals])
 class OvertoneDb extends _$OvertoneDb {
   OvertoneDb([QueryExecutor? executor]) : super(executor ?? _open());
 
   OvertoneDb.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -161,12 +191,29 @@ class OvertoneDb extends _$OvertoneDb {
       if (from < 3) {
         await m.addColumn(queueTracks, queueTracks.trackMetadata);
         // Rebuild to add metadata and include platform in the primary key.
+        // v4 新增的 playCount/listenedMs 必须一并声明在 newColumns 里——
+        // TableMigration 按当前 schema 整表重建，漏声明的列会在数据搬运
+        // SELECT 里引用老表不存在的列（no such column）。
         await m.alterTable(
           TableMigration(
             historyTracks,
-            newColumns: [historyTracks.trackMetadata],
+            newColumns: [
+              historyTracks.trackMetadata,
+              historyTracks.playCount,
+              historyTracks.listenedMs,
+            ],
           ),
         );
+      }
+      if (from < 4) {
+        // 听歌统计改造：历史条目补 playCount/listenedMs（老数据按 1 次/0ms
+        // 起算），新增终身实听聚合表。v1/v2 老库在上面的整表重建里已带上
+        // 新列，再 addColumn 会撞重复；v3 老库未经重建，需要补列。
+        if (from >= 3) {
+          await m.addColumn(historyTracks, historyTracks.playCount);
+          await m.addColumn(historyTracks, historyTracks.listenedMs);
+        }
+        await m.createTable(listenTotals);
       }
     },
   );
@@ -251,9 +298,22 @@ class OvertoneDb extends _$OvertoneDb {
     );
   }
 
-  Future<void> appendHistory(Track track) async {
+  /// 历史保留上限（对齐 EchoMusic 1000 条；裁剪只动 [HistoryTracks]，
+  /// [ListenTotals] 终身累计不受裁剪影响）。
+  static const int kHistoryCap = 1000;
+
+  /// 记一次播放：同曲 upsert（playCount +1、playedAt 提到本次，元数据按
+  /// 本次刷新；listenedMs 保留由 [addListenTime] 单独入账），新曲插入。
+  /// 语义对齐 EchoMusic `recordPlay`：一条历史 = 一首歌，次数累计。
+  Future<void> recordPlay(Track track) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     await transaction(() async {
+      final existing = await (select(historyTracks)..where(
+            (t) =>
+                t.trackId.equals(track.id) &
+                t.platformName.equals(track.platform.wireName),
+          ))
+          .getSingleOrNull();
       await (delete(historyTracks)..where(
             (t) =>
                 t.trackId.equals(track.id) &
@@ -276,27 +336,83 @@ class OvertoneDb extends _$OvertoneDb {
           isVip: track.isVip,
           platformName: Value(track.platform.wireName),
           trackMetadata: Value(encodeTrackMetadata(track)),
+          playCount: Value((existing?.playCount ?? 0) + 1),
+          listenedMs: Value(existing?.listenedMs ?? 0),
         ),
         mode: InsertMode.insertOrReplace,
       );
-      final count = await historyTracks.count().getSingle();
-      if (count > 200) {
-        final old =
-            await (select(historyTracks)
-                  ..orderBy([(t) => OrderingTerm.desc(t.playedAt)])
-                  ..limit(count - 200, offset: 200))
-                .get();
-        for (final row in old) {
-          await (delete(historyTracks)..where(
-                (t) =>
-                    t.playedAt.equals(row.playedAt) &
-                    t.platformName.equals(row.platformName) &
-                    t.trackId.equals(row.trackId),
-              ))
-              .go();
-        }
-      }
+      await _trimHistory();
     });
+  }
+
+  /// 裁剪最旧的历史条目到 [kHistoryCap]。超出量通常只 1 条（每次
+  /// recordPlay 最多新增一首），逐行按主键删足够；playedAt 并列时仍精确。
+  Future<void> _trimHistory() async {
+    final count = await historyTracks.count().getSingle();
+    if (count <= kHistoryCap) return;
+    final surplus =
+        await (select(historyTracks)
+              ..orderBy([(t) => OrderingTerm.desc(t.playedAt)])
+              ..limit(count - kHistoryCap, offset: kHistoryCap))
+            .get();
+    for (final row in surplus) {
+      await (delete(historyTracks)..where(
+            (t) =>
+                t.playedAt.equals(row.playedAt) &
+                t.platformName.equals(row.platformName) &
+                t.trackId.equals(row.trackId),
+          ))
+          .go();
+    }
+  }
+
+  /// 实听时长入账：条目 `listenedMs` 与 [ListenTotals] 终身累计同步累加。
+  /// 条目可能已被裁剪或删除——此时只累计终身总量（EchoMusic 同口径：
+  /// 总时长不随历史裁剪/单条删除/清空历史而减少）。
+  Future<void> addListenTime(
+    String trackId,
+    MusicPlatform platform,
+    int listenedMs,
+  ) async {
+    if (listenedMs <= 0) return;
+    await transaction(() async {
+      final row = await (select(historyTracks)..where(
+            (t) =>
+                t.trackId.equals(trackId) &
+                t.platformName.equals(platform.wireName),
+          ))
+          .getSingleOrNull();
+      if (row != null) {
+        await (update(historyTracks)..where(
+              (t) =>
+                  t.trackId.equals(trackId) &
+                  t.platformName.equals(platform.wireName),
+            ))
+            .write(
+              HistoryTracksCompanion(
+                listenedMs: Value(row.listenedMs + listenedMs),
+              ),
+            );
+      }
+      final total = await (select(listenTotals)..where(
+            (t) => t.id.equals(0),
+          ))
+          .getSingleOrNull();
+      await into(listenTotals).insertOnConflictUpdate(
+        ListenTotalsCompanion.insert(
+          id: const Value(0),
+          totalMs: Value((total?.totalMs ?? 0) + listenedMs),
+        ),
+      );
+    });
+  }
+
+  /// 终身实听毫秒（[ListenTotals] 单行聚合；无行 = 0）。
+  Future<int> readListenTotalMs() async {
+    final row =
+        await (select(listenTotals)..where((t) => t.id.equals(0)))
+            .getSingleOrNull();
+    return row?.totalMs ?? 0;
   }
 
   Future<List<Track>> readHistory() async {
@@ -346,6 +462,8 @@ class OvertoneDb extends _$OvertoneDb {
             trackMetadata: row.trackMetadata,
           ),
           playedAt: row.playedAt,
+          playCount: row.playCount,
+          listenedMs: row.listenedMs,
         ),
     ];
   }
@@ -366,14 +484,17 @@ class OvertoneDb extends _$OvertoneDb {
         .go();
   }
 
-  /// Row count only — avoids materialising up to 200 [Track]s just for a badge.
+  /// Row count only — avoids materialising up to 1000 [Track]s just for a badge.
   Future<int> countHistory() => historyTracks.count().getSingle();
 
+  /// 全量重置（设置页「清除数据」）：连终身实听聚合一起清。
+  /// [clearHistory] 只清历史条目、不动聚合，两者口径不同。
   Future<void> clearAll() async {
     await transaction(() async {
       await delete(queueTracks).go();
       await delete(queueMeta).go();
       await delete(historyTracks).go();
+      await delete(listenTotals).go();
     });
   }
 
@@ -406,7 +527,7 @@ class OvertoneDb extends _$OvertoneDb {
     }
     if (history.isNotEmpty) {
       for (final t in history) {
-        await appendHistory(t);
+        await recordPlay(t);
       }
     }
     await prefs.setBool(kMigrated, true);

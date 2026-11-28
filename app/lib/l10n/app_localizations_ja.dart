@@ -4061,4 +4061,54 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get huanYuan => '復元';
+
+  @override
+  String get yiJiLuShiChang => '累計再生時間';
+
+  @override
+  String get changTingGeShou => 'よく聴くアーティスト';
+
+  @override
+  String wei(Object p1) {
+    return '$p1 人';
+  }
+
+  @override
+  String get fuTingGeQuZhanBi => 'リピート率';
+
+  @override
+  String get zuiChangBoFang => 'よく再生される曲';
+
+  @override
+  String tianShi(Object p1) {
+    return '$p1 日';
+  }
+
+  @override
+  String get tingGeZuJi => 'リスニングの足跡';
+
+  @override
+  String zuJiShu(Object p1) {
+    return '$p1 足跡';
+  }
+
+  @override
+  String get meiShouGeZuiHouChuXianDeRiQi => '各曲が最後に再生された日';
+
+  @override
+  String get yanSeYueShenZuoJiYueDuo => '濃いほど曲が多い';
+
+  @override
+  String get yinYueShiZhong => 'ミュージッククロック';
+
+  @override
+  String get zuiMiJiDeShiKe => '最も聴いた時間';
+
+  @override
+  String get zuiChangTingZhuanJi => 'よく聴くアルバム';
+
+  @override
+  String geShuCihuiFang(Object p1, Object p2) {
+    return '$p1 曲・$p2 回再生';
+  }
 }
