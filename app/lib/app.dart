@@ -463,16 +463,68 @@ class OvertoneApp extends ConsumerWidget {
         final app = ArchiveSkinScope(
           child: PlayerErrorPrompt(router: router, child: stack),
         );
+        // 车机（1920x1080 / 160dpi）上 Flutter 的逻辑像素等于物理像素，
+        // UI 会按 1920 逻辑宽排布，元素显得松散。这里折算到设计基准宽度再等比放大，
+        // 等效把 dpr 提到 1.5，页面里的响应式断点无需改动。
+        final scaled = _DesignScale(child: app);
+
         if (isDesktopPlatform) {
           // 桌面端**必须**挡住 Flutter 语义树进 Windows 无障碍桥：
           // 打开后高频 hover/列表/动画会把 ui::AXTree 更新打崩
           // （accessibility_bridge.cc “will not be in the tree and is not the
           // new root”），随后 Lost connection / 闪退。这不是可读性取舍，
           // 是 Win32 embedder 的稳定边界——要屏幕阅读器得先修桥再放开。
-          return ExcludeSemantics(child: app);
+          return ExcludeSemantics(child: scaled);
         }
-        return app;
+        return scaled;
       },
+    );
+  }
+}
+
+/// 把「逻辑宽 > 设计基准」的大屏按比例折算：内容按 [baseWidth] 逻辑宽布局，
+/// 再整体放大到铺满物理屏幕。小屏（scale <= 1）原样返回，不影响手机/平板。
+class _DesignScale extends StatelessWidget {
+  const _DesignScale({required this.child});
+
+  final Widget child;
+
+  /// 设计基准宽度：1920 屏按此折算得到 1.5 倍缩放。
+  static const double baseWidth = 1600;
+  static const double maxScale = 2.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final scale = (mq.size.width / baseWidth).clamp(1.0, maxScale);
+    if (scale <= 1.0) return child;
+    final logical = mq.size / scale;
+    return MediaQuery(
+      data: mq.copyWith(
+        size: logical,
+        devicePixelRatio: mq.devicePixelRatio * scale,
+        padding: mq.padding / scale,
+        viewPadding: mq.viewPadding / scale,
+        viewInsets: mq.viewInsets / scale,
+      ),
+      // 必须用 FittedBox 而不是 Transform.scale：RenderTransform 的命中检测
+      // 仍按缩放前的 child 尺寸（逻辑 1280x720）判断，物理坐标落在下半屏
+      // （y > 720）时就整个点不到了。FittedBox 会把指针坐标正确逆变换回
+      // child 坐标系，并保证自身铺满父约束。
+      // MaterialApp.builder 给的是 loose 约束（0..宽 / 0..高），FittedBox 会
+      // 按 constrain(child.size) 把自己定成 1280x720 停在左上角、右下留黑。
+      // 先用 SizedBox.expand 给它 tight 约束，FittedBox 才会铺满整屏。
+      child: SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.fill,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: logical.width,
+            height: logical.height,
+            child: child,
+          ),
+        ),
+      ),
     );
   }
 }
