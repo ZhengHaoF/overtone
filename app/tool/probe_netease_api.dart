@@ -593,7 +593,8 @@ Future<void> _probeAlbumNew(NeteaseClient client) async {
 
 /// G13 歌手列表：验证 `/api/v1/artist/list` 的正确形态。
 ///
-/// **根因（2026-09-26，对照 NeteaseCloudMusicApi 4.32.0 `module/artist_list.js`）**：
+/// **根因（2026-09-26，对照 api-enhanced `module/artist_list.js`，与
+/// NeteaseCloudMusicApi 4.32.0 同源）**：
 /// 参考实现打 **`/api/v1/artist/list`（带 `v1`）**、`crypto: 'weapi'`、`total: true`，
 /// 并把 `initial` 由字母**转成大写 ASCII 码**（`'a'` → `65`）。我们前两轮打的
 /// `/api/artist/list`（**缺 `v1`**）命中**旧路由**：只认 `limit`，`type`/`area` 全被忽略

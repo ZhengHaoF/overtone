@@ -5,9 +5,13 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:pointycastle/export.dart';
 
-/// 网易云 weapi / eapi / linux 加密（对齐 NeriPlayer `NeteaseCrypto`）。
+/// 网易云 weapi / eapi / linux 加密。
 ///
-/// 常量为协议事实型，**勿改**。RSA 使用与官方一致的**无填充** modPow。
+/// **协议参考源（2026-11-24 起统一）**：api-enhanced `util/crypto.js` —— 常量
+///（`presetKey`/`iv`/`linuxKey`/`eapiKey`/RSA 公钥）已逐字核对一致；eapi 摘要
+/// 格式 `nobody${url}use${text}md5forencrypt` / `${url}-36cd479b6b5-${text}-36cd479b6b5-${digest}`
+/// 与本仓一致。原 NeriPlayer `NeteaseCrypto` 协议引用改指上述出处；会话行为
+///（无填充 modPow 等传输细节）仍参考 Neri。常量为协议事实型，**勿改**。
 abstract final class NeteaseCrypto {
   static const String base62 =
       'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';

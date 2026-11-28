@@ -12,7 +12,11 @@ import 'package:overtone/l10n/l10n.dart';
 
 /// 一期探针用网易客户端：加密 + Cookie 会话 + A1–A4。
 ///
-/// 对齐 NeriPlayer `NeteaseClient` 的请求形态；不做完整 CookieJar 持久化。
+/// **协议参考源（2026-11-24 起统一）**：api-enhanced（NeteaseCloudMusicApi
+/// 活跃维护 fork）`module/*.js` —— 路径 / 参数 / 加密档以它为唯一权威出处。
+/// NeriPlayer `NeteaseClient` 仅保留两类参考：① 会话 / 传输行为（301 重试、
+/// `CryptoMode.API` 明文 form、QR 独立客户端、请求头形态）；② 无对应 module
+/// 的口子（`userAlbums`、radar 歌单元数据）。不做完整 CookieJar 持久化。
 class NeteaseClient {
   NeteaseClient({Dio? dio})
     : _dio =
@@ -377,7 +381,8 @@ class NeteaseClient {
 
   /// A1 搜索入参：`s` / `type` / `limit` / `offset` + **`total=true`**。
   ///
-  /// `total=true` 对齐 NeriPlayer（其 cloudsearch 调用同参）与本项目其它
+  /// `total=true` 对齐 api-enhanced `module/cloudsearch.js`（`total: true`）
+  /// 与本项目其它
   /// weapi 列表口（歌单列表 / G12 / G13 均带），让服务端在 `result` 里回
   /// `songCount` / `albumCount` / `artistCount` / `playlistCount` 总数，
   /// 供搜索标签角标（A 方案）与 `hasMore` 分页使用。
@@ -550,7 +555,8 @@ class NeteaseClient {
     return res.data ?? '';
   }
 
-  // ── 登录 / 账号（对齐 Neri） ────────────────────────────────
+  // ── 登录 / 账号（协议对齐 api-enhanced `module/login_*.js` /
+  //    `captcha_*.js` / `user_account.js`；会话行为对齐 Neri） ──
 
   // ── H 组：账号档案 / 会员（明文，个人中心网易侧） ──────────
 
@@ -987,7 +993,9 @@ class NeteaseClient {
     });
   }
 
-  /// 加曲到歌单（对齐 Neri `buildNeteasePlaylistAddTracksParams`）。
+  /// 加曲到歌单（协议对齐 api-enhanced `module/playlist_tracks.js`：
+  /// `op`/`pid`/`trackIds`(JSON 数组串)/`imme`；附加 `tracks`/`id` 字段
+  /// 形态对齐 Neri `buildNeteasePlaylistAddTracksParams`）。
   Future<String> addSongsToPlaylistRaw(int playlistId, List<int> songIds) {
     final ids = songIds.where((id) => id > 0).toSet().toList();
     return callWeApi(NeteaseEndpoints.playlistManipulateTracks, {
@@ -1026,7 +1034,9 @@ class NeteaseClient {
     }, host: NeteaseEndpoints.interface3Host);
   }
 
-  // ── 详情：歌单 / 专辑 / 歌人（对齐 Neri） ────────────────────
+  // ── 详情：歌单 / 专辑 / 歌人（协议对齐 api-enhanced
+  //    `playlist_detail.js` / `album.js` / `artist_detail*.js` /
+  //    `artist_songs.js` / `artist_album.js`） ───────────────
 
   /// `POST /api/v6/playlist/detail`（明文 CryptoMode.API）。
   Future<String> playlistDetailRaw(
@@ -1068,7 +1078,7 @@ class NeteaseClient {
 
   /// `initial` → 服务端要的**大写 ASCII 码**（`a` → `65`）。
   ///
-  /// 依据 NeteaseCloudMusicApi 4.32.0 `module/artist_list.js`：
+  /// 依据 api-enhanced `module/artist_list.js`（与 NeteaseCloudMusicApi 同源）：
   /// `initial: isNaN(q.initial) ? (q.initial || '').toUpperCase().charCodeAt() || undefined : q.initial`
   /// —— 即纯数字原样透传；字母转码；空串省略。
   ///
@@ -1109,7 +1119,7 @@ class NeteaseClient {
 
   /// `POST /weapi/v1/artist/list`（**WEAPI 加密**形态，对照用）。
   ///
-  /// 参考实现（NeteaseCloudMusicApi `module/artist_list.js`）用的是 weapi，其 `request`
+  /// 参考实现（api-enhanced `module/artist_list.js`）用的是 weapi，其 `request`
   /// 会对 weapi 做 `url.replace(/\w*api/, 'weapi')` —— 即**路径也换成 `/weapi/v1/...`**，
   /// 而不是「加密体 + 原 `/api/` 路径」。故这里走 [callWeApi]（它自动加 `/weapi` 前缀）。
   ///
@@ -1202,7 +1212,9 @@ class NeteaseClient {
     });
   }
 
-  // ── G. 推荐 / 发现（对齐 Neri） ─────────────────────────────
+  // ── G. 推荐 / 发现（协议对齐 api-enhanced `personalized*.js` /
+  //    `recommend_*.js` / `personal_fm.js` / `top_playlist*.js`；
+  //    参数形态对齐 Neri） ──────────────────────────────────
 
   /// 个性推荐歌单 `POST /weapi/personalized/playlist`。
   Future<String> personalizedPlaylistsRaw({int limit = 30}) {
@@ -1267,14 +1279,16 @@ class NeteaseClient {
     });
   }
 
-  /// 精品标签：weapi 加密，URL 为 `/api/playlist/highquality/tags`（Neri 形态）。
+  /// 精品标签：weapi 加密，URL 为 `/api/playlist/highquality/tags`
+  /// （api-enhanced `module/playlist_highquality_tags.js` 同形）。
   Future<String> highQualityTagsRaw() {
     return callWeApiAt(
       '${NeteaseEndpoints.mainHost}${NeteaseEndpoints.highQualityTags}',
     );
   }
 
-  /// 雷达/官方歌单元数据 `POST /api/playlist/detail`（plain，Neri radar）。
+  /// 雷达/官方歌单元数据 `POST /api/playlist/detail`（plain；Neri radar 形态——
+  /// api-enhanced 无对应 module，保留 Neri 出处）。
   Future<String> radarPlaylistMetaRaw(int playlistId) {
     return callPlainApi(NeteaseEndpoints.radarPlaylistMeta, {
       'id': playlistId.toString(),

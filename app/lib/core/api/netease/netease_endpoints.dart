@@ -1,4 +1,12 @@
-/// 网易云端点与请求常量（对齐 NeriPlayer `NeteaseClient`）。
+/// 网易云端点与请求常量。
+///
+/// **协议参考源（2026-11-24 起统一）**：api-enhanced（NeteaseCloudMusicApi 的
+/// 活跃维护 fork）`module/*.js` —— 路径 / 参数 / 加密档以它为唯一权威出处，
+/// 原 NeteaseCloudMusicApi 4.32.0 / NeriPlayer 的协议引用一律改指对应 module
+/// （同名同源）。NeriPlayer 仅保留两类参考：① 会话 / 传输行为（301 →
+/// `ensureWeapiSession` 重试、QR 独立客户端、`CryptoMode.API` 明文 form）；
+/// ② 无对应 module 的口子（`userAlbums` 的 `/eapi/mine/rn/resource/list`、
+/// radar 歌单元数据）。EchoMusic / MoeKoe 为产品语义参考，不属协议面。
 abstract final class NeteaseEndpoints {
   static const mainHost = 'https://music.163.com';
   static const interfaceHost = 'https://interface.music.163.com';
@@ -68,13 +76,14 @@ abstract final class NeteaseEndpoints {
 
   /// G11 榜单列表：全部官方榜的**元数据**（id / name / coverImgUrl /
   /// trackCount / updateFrequency），与 G10 的「按 id 取曲目」互补。
-  /// 免登录 PLAIN API，形态与 `playlistDetail` 同族。
+  /// 免登录 PLAIN API，形态与 `playlistDetail` 同族（api-enhanced
+  /// `module/toplist_detail.js` 走 weapi，本仓实测明文即通，故用明文）。
   static const toplistDetail = '/api/toplist/detail';
 
   /// G12 新碟上架：`area`（ALL / ZH / EA / KR / JP）+ `limit` / `offset` / `total`。
   ///
   /// 2026-09-26 实测**明文即通**（5 区全 `code=200`、`total=500`、`area` 真生效）——
-  /// 参考实现（NeteaseCloudMusicApi `module/album_new.js`）用 weapi，但网易这口双认，
+  /// 参考实现（api-enhanced `module/album_new.js`，weapi）打此口，但网易这口双认，
   /// 故留明文以免每次预热。
   static const albumNew = '/api/album/new';
 
@@ -84,7 +93,7 @@ abstract final class NeteaseEndpoints {
   ///
   /// **路径必须带 `v1`**（2026-09-26 实测）：`/api/artist/list`（无 `v1`）是**旧路由**，
   /// 只认 `limit`，`type`/`area`/`initial` 全被忽略（换参数响应逐字节相同）；
-  /// 参照 NeteaseCloudMusicApi `module/artist_list.js` 打 `/api/v1/artist/list`。
+  /// 参照 api-enhanced `module/artist_list.js`（weapi）打 `/api/v1/artist/list`。
   /// 另注意 `initial` 需转**大写 ASCII 码**（`a` → `65`），见 `NeteaseClient._artistInitialCode`。
   static const artistList = '/api/v1/artist/list';
 
@@ -100,7 +109,7 @@ abstract final class NeteaseEndpoints {
   /// E2 楼层：weapi（`/weapi/resource/comment/floor/get`），同样是短路径。
   static const commentFloor = '/resource/comment/floor/get';
 
-  /// N3 热搜：weapi，`type=1111`（参考 `module/search_hot.js`）。
+  /// N3 热搜：weapi，`type=1111`（api-enhanced `module/search_hot.js` 固定值）。
   static const searchHot = '/weapi/search/hot';
 
   /// A1-MV 详情 / 取流（对齐 api-enhanced `module/mv_detail.js` / `mv_url.js`）。
@@ -132,8 +141,8 @@ abstract final class NeteaseEndpoints {
   /// ⚠️ [cloudDownload] 上游拼写就是 `dowonload`（少一个 `l`），照抄才不会 404
   /// ——和 `/api/subcount` 少一段 `user/`、`/api/v1/artist/list` 缺 `v1` 同类。
   ///
-  /// ⚠️ weapi 的坑（G13 实测）：NeteaseCloudMusicApi 对 weapi 会把**路径前缀**
-  /// 一起换掉（`/api/v1/...` → `/weapi/v1/...`），不是「加密体 + 原 `/api/` 路径」。
+  /// ⚠️ weapi 的坑（G13 实测）：api-enhanced（NeteaseCloudMusicApi 同源）对 weapi
+  /// 会把**路径前缀**一起换掉（`/api/v1/...` → `/weapi/v1/...`），不是「加密体 + 原 `/api/` 路径」。
   /// 故 weapi 口一律写已剥前缀的短路径，别图省事把 `/api/...` 塞给 `callWeApiAt`。
   static const cloudGet = '/v1/cloud/get';
   static const cloudGetByIds = '/v1/cloud/get/byids';

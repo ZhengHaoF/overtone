@@ -63,7 +63,7 @@ Future<void> main(List<String> args) async {
 //   data = { id: query.mvid }
 //   request(`/api/v1/mv/detail`, data, weapi)
 //
-// ★ weapi 路径坑（与 NeteaseCloudMusicApi 同源）：其 request 对 weapi 做
+// ★ weapi 路径坑：api-enhanced 的 request（NeteaseCloudMusicApi 同源）对 weapi 做
 //   `'/weapi/' + uri.substr(5)`，即剥掉 `/api/` 前缀。
 //   module 写 `/api/v1/mv/detail` → 实际打 `music.163.com/weapi/v1/mv/detail`。
 //   本仓 [NeteaseClient.callWeApi] 只补 `/weapi` 前缀，**不剥 `/api`**，
