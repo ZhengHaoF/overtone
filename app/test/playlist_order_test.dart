@@ -4,10 +4,10 @@ import 'package:overtone/core/source/music_platform.dart';
 import 'package:overtone/core/utils/playlist_order.dart';
 
 /// 酷狗「我喜欢」排序：对齐 EchoMusic
-/// `orderByCollectTime(items, song => song.playlistSort)`。
+/// `orderByPlaylistPosition(items, song => song.playlistSort)`。
 ///
-/// 上游 `/v4/get_list_all_file_v3` 每条记录带 `sort`（歌单自定义顺序），
-/// 值越大越靠前；0/缺失沉底；同值稳定。
+/// 依据 2026-11-30 实测：`/v4/get_list_all_file_v3` 按 `sort` 升序分页，
+/// 但**页内顺序不保证**，所以必须跨页拼完再统一升序重排。
 Track _t(String id, int sort) => Track(
   id: id,
   name: 'song-$id',
@@ -20,23 +20,24 @@ Track _t(String id, int sort) => Track(
 );
 
 void main() {
-  test('按 sort 倒序：值大的在前', () {
+  test('按 sort 升序：值小的在前，0 就是第一位', () {
     final out = orderByPlaylistSort([
-      _t('a', 10),
-      _t('b', 30),
-      _t('c', 20),
+      _t('a', 328),
+      _t('b', 928),
+      _t('c', 0),
+      _t('d', 628),
     ]);
-    expect(out.map((t) => t.id), ['b', 'c', 'a']);
+    expect(out.map((t) => t.id), ['c', 'a', 'd', 'b']);
   });
 
-  test('sort=0 / 缺失沉底，且保持原有相对顺序', () {
+  test('缺失（-1）沉底，保持原有相对顺序', () {
     final out = orderByPlaylistSort([
-      _t('z1', 0),
-      _t('a', 50),
-      _t('z2', 0),
-      _t('b', 5),
+      _t('m1', -1),
+      _t('a', 5),
+      _t('m2', -1),
+      _t('b', 1),
     ]);
-    expect(out.map((t) => t.id), ['a', 'b', 'z1', 'z2']);
+    expect(out.map((t) => t.id), ['b', 'a', 'm1', 'm2']);
   });
 
   test('同值稳定：不改变原有顺序', () {
@@ -48,12 +49,13 @@ void main() {
     expect(out.map((t) => t.id), ['a', 'b', 'c']);
   });
 
-  test('负数按未设置处理（沉底）', () {
+  test('全都没位序（-1）时保持服务端原序', () {
     final out = orderByPlaylistSort([
-      _t('neg', -3),
-      _t('pos', 2),
+      _t('x', -1),
+      _t('y', -1),
+      _t('z', -1),
     ]);
-    expect(out.map((t) => t.id), ['pos', 'neg']);
+    expect(out.map((t) => t.id), ['x', 'y', 'z']);
   });
 
   test('空列表 / 单元素不崩', () {
@@ -61,11 +63,13 @@ void main() {
     expect(orderByPlaylistSort([_t('a', 1)]).single.id, 'a');
   });
 
-  test('跨页拼接后再排（模拟多页合并）', () {
-    // 第 1 页 sort 较小、第 2 页较大 —— 必须全局重排而不是逐页排。
-    final page1 = [_t('p1a', 100), _t('p1b', 90)];
-    final page2 = [_t('p2a', 300), _t('p2b', 250)];
-    final out = orderByPlaylistSort([...page1, ...page2]);
-    expect(out.map((t) => t.id), ['p2a', 'p2b', 'p1a', 'p1b']);
+  test('跨页拼接后全局升序（页内乱序、页首递增的实测形态）', () {
+    // 实测：page1 页首 sort=328，page2 页首 628，page3 页首 928；
+    // 页内顺序不保证，所以刻意打乱。
+    final page1 = [_t('p1b', 330), _t('p1a', 328)];
+    final page2 = [_t('p2b', 630), _t('p2a', 628)];
+    final page3 = [_t('p3a', 928)];
+    final out = orderByPlaylistSort([...page1, ...page2, ...page3]);
+    expect(out.map((t) => t.id), ['p1a', 'p1b', 'p2a', 'p2b', 'p3a']);
   });
 }

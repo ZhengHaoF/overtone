@@ -359,8 +359,10 @@ Track mapMobileSearchSong(Map<String, dynamic> json) {
     coverUrl: normalizeCoverUrl(coverRaw.isEmpty ? hash : coverRaw),
     durationMs: duration,
     hash: hash,
-    // 歌单内的全局自定义顺序：
-    playlistSort: int.tryParse('${json['sort'] ?? ''}') ?? 0,
+    // 歌单内全局顺序：
+    // - 有值：按升序（0 在最前，对齐 EchoMusic orderByPlaylistPosition）
+    // - 缺值：记 -1，排序时沉底（区分“真缺失”与“位置 0”）
+    playlistSort: int.tryParse('${json['sort'] ?? ''}') ?? -1,
     albumId: albumId,
     // Comments/play prefer album_audio_id; search often omits mixsongid.
     mixSongId: _s(
