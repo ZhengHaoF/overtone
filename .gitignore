@@ -53,3 +53,7 @@ app/tool/**/.dart_tool/
 # Local assistant state / review screenshots (never commit)
 .zcode/
 screenshots/
+
+# Probe / runtime logs (never commit)
+app/.tmp_*
+.tmp_*
