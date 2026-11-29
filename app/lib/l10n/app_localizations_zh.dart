@@ -1460,9 +1460,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get boFangJiLu => '播放记录';
 
   @override
-  String get tingGeTongJi => '听歌统计';
-
-  @override
   String get haiMeiYouBoFangJiLuQuSouSuoTingYiShouBa => '还没有播放记录\n去搜索听一首吧';
 
   @override
@@ -1470,10 +1467,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get congLiShiYiChu => '从历史移除';
-
-  @override
-  String get zanWuTingGeShuJuTingJiShouGeHouZaiLaiKanKanFenXi =>
-      '暂无听歌数据\n听几首歌后再来看看分析吧';
 
   @override
   String get n6TianQian => '6天前';
@@ -1495,9 +1488,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get jinTian => '今天';
-
-  @override
-  String get liShiQuMu => '历史曲目';
 
   @override
   String get yuGuShiChang => '预估时长';
@@ -2234,6 +2224,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get waiGuan => '外观';
+
+  @override
+  String get jieMianSuoFang => '界面缩放';
+
+  @override
+  String get jieMianSuoFangShuoMing => '整屏按比例放大，适合车机等大屏；100% 为原始大小';
 
   @override
   String get shiYanUi => '实验UI';
@@ -3177,11 +3173,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String ci(Object p1) {
-    return '$p1 次';
-  }
-
-  @override
   String shou_3(Object p1, Object p2) {
     return '$p1 首 ($p2%)';
   }
@@ -4005,54 +3996,4 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get huanYuan => '还原';
-
-  @override
-  String get yiJiLuShiChang => '已记录时长';
-
-  @override
-  String get changTingGeShou => '常听歌手';
-
-  @override
-  String wei(Object p1) {
-    return '$p1 位';
-  }
-
-  @override
-  String get fuTingGeQuZhanBi => '复听歌曲占比';
-
-  @override
-  String get zuiChangBoFang => '最常播放';
-
-  @override
-  String tianShi(Object p1) {
-    return '$p1 天';
-  }
-
-  @override
-  String get tingGeZuJi => '听歌足迹';
-
-  @override
-  String zuJiShu(Object p1) {
-    return '$p1 首足迹';
-  }
-
-  @override
-  String get meiShouGeZuiHouChuXianDeRiQi => '每首歌最后出现的日期';
-
-  @override
-  String get yanSeYueShenZuoJiYueDuo => '颜色越深，足迹越多';
-
-  @override
-  String get yinYueShiZhong => '音乐时钟';
-
-  @override
-  String get zuiMiJiDeShiKe => '最密集的时刻';
-
-  @override
-  String get zuiChangTingZhuanJi => '反复翻开的专辑';
-
-  @override
-  String geShuCihuiFang(Object p1, Object p2) {
-    return '$p1 首歌，$p2 次回访';
-  }
 }

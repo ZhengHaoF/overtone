@@ -102,7 +102,7 @@ void main() {
   });
 
   group('HistoryPage interactive features', () {
-    testWidgets('loads entries and can switch between records and stats',
+    testWidgets('loads entries; stats tab was removed, records remain',
         (tester) async {
       final engine = FakeAudioPlayer();
       final store = await QueueStore.open();
@@ -127,36 +127,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Records tab by default
+      // 播放记录页：条目 + 播放全部都在
       expect(find.text('夜曲'), findsOneWidget);
       expect(find.text('东风破'), findsOneWidget);
       expect(find.text('播放全部'), findsOneWidget);
 
-      // Switch to stats tab
-      await tester.tap(find.text('听歌统计'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('听歌足迹'), findsOneWidget);
-      // 日历模块（5×7 网格）比旧 7 天柱图高，音乐时钟被推出默认测试视口——
-      // 与下方「常听歌手 TOP 榜」同款：先滚到可见再断言。
-      await tester.scrollUntilVisible(
-        find.text('音乐时钟'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('音乐时钟'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('常听歌手 TOP 榜'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('常听歌手 TOP 榜'), findsOneWidget);
-      // 统计口径升级后「周杰伦」出现 3 处：TOP 榜 1 行 + 最常播放两首的歌手列。
-      expect(find.text('周杰伦'), findsNWidgets(3));
+      // 听歌统计 tab 已下线：入口不再出现
+      expect(find.text('听歌统计'), findsNothing);
     });
   });
 

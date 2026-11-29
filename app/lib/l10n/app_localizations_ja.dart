@@ -1489,9 +1489,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get boFangJiLu => '再生ログ';
 
   @override
-  String get tingGeTongJi => '再生統計';
-
-  @override
   String get haiMeiYouBoFangJiLuQuSouSuoTingYiShouBa =>
       '再生履歴はまだありません。\n曲を検索して聴いてみましょう。';
 
@@ -1500,10 +1497,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get congLiShiYiChu => '履歴から削除';
-
-  @override
-  String get zanWuTingGeShuJuTingJiShouGeHouZaiLaiKanKanFenXi =>
-      '再生データはまだありません。\n数曲聴いてから分析を見てみましょう。';
 
   @override
   String get n6TianQian => '6 日前';
@@ -1525,9 +1518,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get jinTian => '今日';
-
-  @override
-  String get liShiQuMu => '再生した曲';
 
   @override
   String get yuGuShiChang => '推定再生時間';
@@ -2271,6 +2261,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get waiGuan => '外観';
+
+  @override
+  String get jieMianSuoFang => '画面サイズ';
+
+  @override
+  String get jieMianSuoFangShuoMing => '画面全体を拡大します。車載機などの大画面向け。100% が元のサイズです';
 
   @override
   String get shiYanUi => '実験的 UI';
@@ -3222,11 +3218,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String ci(Object p1) {
-    return '$p1 回';
-  }
-
-  @override
   String shou_3(Object p1, Object p2) {
     return '$p1 曲 ($p2%)';
   }
@@ -4061,54 +4052,4 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get huanYuan => '復元';
-
-  @override
-  String get yiJiLuShiChang => '累計再生時間';
-
-  @override
-  String get changTingGeShou => 'よく聴くアーティスト';
-
-  @override
-  String wei(Object p1) {
-    return '$p1 人';
-  }
-
-  @override
-  String get fuTingGeQuZhanBi => 'リピート率';
-
-  @override
-  String get zuiChangBoFang => 'よく再生される曲';
-
-  @override
-  String tianShi(Object p1) {
-    return '$p1 日';
-  }
-
-  @override
-  String get tingGeZuJi => 'リスニングの足跡';
-
-  @override
-  String zuJiShu(Object p1) {
-    return '$p1 足跡';
-  }
-
-  @override
-  String get meiShouGeZuiHouChuXianDeRiQi => '各曲が最後に再生された日';
-
-  @override
-  String get yanSeYueShenZuoJiYueDuo => '濃いほど曲が多い';
-
-  @override
-  String get yinYueShiZhong => 'ミュージッククロック';
-
-  @override
-  String get zuiMiJiDeShiKe => '最も聴いた時間';
-
-  @override
-  String get zuiChangTingZhuanJi => 'よく聴くアルバム';
-
-  @override
-  String geShuCihuiFang(Object p1, Object p2) {
-    return '$p1 曲・$p2 回再生';
-  }
 }

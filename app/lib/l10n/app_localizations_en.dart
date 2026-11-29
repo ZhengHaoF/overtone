@@ -1533,9 +1533,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get boFangJiLu => 'Play log';
 
   @override
-  String get tingGeTongJi => 'Listening stats';
-
-  @override
   String get haiMeiYouBoFangJiLuQuSouSuoTingYiShouBa =>
       'No play history yet.\nSearch for a track and give it a listen.';
 
@@ -1544,10 +1541,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get congLiShiYiChu => 'Remove from history';
-
-  @override
-  String get zanWuTingGeShuJuTingJiShouGeHouZaiLaiKanKanFenXi =>
-      'No listening data yet.\nPlay a few tracks, then come back for insights.';
 
   @override
   String get n6TianQian => '6 days ago';
@@ -1569,9 +1562,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jinTian => 'Today';
-
-  @override
-  String get liShiQuMu => 'Tracks played';
 
   @override
   String get yuGuShiChang => 'Estimated duration';
@@ -2329,6 +2319,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get waiGuan => 'Appearance';
+
+  @override
+  String get jieMianSuoFang => 'Interface scale';
+
+  @override
+  String get jieMianSuoFangShuoMing =>
+      'Scales the whole UI; use it on car head units and other large screens. 100% is the original size';
 
   @override
   String get shiYanUi => 'Experimental UI';
@@ -3295,11 +3292,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String ci(Object p1) {
-    return '$p1 times';
-  }
-
-  @override
   String shou_3(Object p1, Object p2) {
     return '$p1 tracks ($p2%)';
   }
@@ -4144,54 +4136,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get huanYuan => 'Restore';
-
-  @override
-  String get yiJiLuShiChang => 'Total listened';
-
-  @override
-  String get changTingGeShou => 'Top artists';
-
-  @override
-  String wei(Object p1) {
-    return '$p1';
-  }
-
-  @override
-  String get fuTingGeQuZhanBi => 'Replay share';
-
-  @override
-  String get zuiChangBoFang => 'Most played';
-
-  @override
-  String tianShi(Object p1) {
-    return '$p1 days';
-  }
-
-  @override
-  String get tingGeZuJi => 'Listening footprint';
-
-  @override
-  String zuJiShu(Object p1) {
-    return '$p1 footprints';
-  }
-
-  @override
-  String get meiShouGeZuiHouChuXianDeRiQi => 'Date each song was last played';
-
-  @override
-  String get yanSeYueShenZuoJiYueDuo => 'Darker means more songs';
-
-  @override
-  String get yinYueShiZhong => 'Music clock';
-
-  @override
-  String get zuiMiJiDeShiKe => 'Busiest time';
-
-  @override
-  String get zuiChangTingZhuanJi => 'Most revisited album';
-
-  @override
-  String geShuCihuiFang(Object p1, Object p2) {
-    return '$p1 songs, $p2 plays';
-  }
 }
