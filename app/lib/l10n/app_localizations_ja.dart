@@ -9,6 +9,39 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get buGanXingQu => '興味なし';
+
+  @override
+  String get yiBiaoJiWeiBuGanXingQu => '興味なしに設定しました';
+
+  @override
+  String get xiangSiGeQu => '似ている曲';
+
+  @override
+  String get xiangSiGeShou => '似ているアーティスト';
+
+  @override
+  String get xinDongMoShi => 'ハートビートモード';
+
+  @override
+  String get xinDongMoShiYiKaiQi => 'ハートビートモード ON';
+
+  @override
+  String get geQuYiXiaJiaHuoWuBanQuan => '配信終了または権利制限';
+
+  @override
+  String get saoMaDengLu => 'スキャンでログイン';
+
+  @override
+  String get shouJiHaoDengLu => '電話番号でログイン';
+
+  @override
+  String get faSongYanZhengMa => '認証コードを送信';
+
+  @override
+  String get yanZhengMaYiFaSong => '認証コードを送信しました';
+
+  @override
   String get fanYin => '泛音';
 
   @override
@@ -4052,4 +4085,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get huanYuan => '復元';
+
+  @override
+  String get dengLuYiGuoQi => 'ログインの有効期限切れ';
+
+  @override
+  String dengLuYiGuoQiZhengWen(Object p1) {
+    return '$p1 のログイン状態が無効になりました。クラウドのプレイリストと「好きな曲」を同期するには、もう一度ログインしてください。';
+  }
+
+  @override
+  String get chongXinDengLu => '再ログイン';
 }

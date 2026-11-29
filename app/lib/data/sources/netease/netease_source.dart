@@ -47,13 +47,138 @@ class NeteaseSource
         SearchHotSource,
         MvDetailSource,
         NeteaseAccountSource,
-        CloudDiskSource {
+        CloudDiskSource,
+        PlayReportSource,
+        SimilarSource,
+        RecommendationFeedbackSource,
+        IntelligentPlaySource,
+        ResourceSubscriptionSource {
   NeteaseSource({NeteaseClient? client}) : _client = client ?? neteaseClient;
 
   final NeteaseClient _client;
 
   @override
   MusicPlatform get platform => MusicPlatform.netease;
+
+  /// 听歌打卡（`module/scrobble.js`）：两跳 `/api/feedback/weblog`。
+  ///
+  /// 失败静默：上报是旁路，不能把播错误。非数字 id（如云盘 hash 键）直接跳过。
+  @override
+  Future<void> reportPlay(Track track, {required int seconds}) async {
+    final id = int.tryParse(track.id);
+    if (id == null || id <= 0) return;
+    try {
+      await _client.scrobble(songId: id, time: seconds);
+    } catch (_) {}
+  }
+
+  // ── SimilarSource锛坮ecommended锛?──
+
+  @override
+  Future<List<Track>> similarSongs(Track track, {int limit = 20}) async {
+    final id = int.tryParse(track.id);
+    if (id == null || id <= 0) return const [];
+    try {
+      return mapNeteaseSimilarSongs(
+        await _client.simiSongsRaw(id, limit: limit),
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<List<ArtistBrief>> similarArtists(int artistId) async {
+    if (artistId <= 0) return const [];
+    try {
+      return mapNeteaseSimilarArtists(await _client.simiArtistsRaw(artistId));
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  // ── RecommendationFeedbackSource ──
+
+  @override
+  Future<void> dislikeSong(Track track) async {
+    final id = int.tryParse(track.id);
+    if (id == null || id <= 0) return;
+    _ensureWriteOk(await _client.recommendDislikeRaw(id));
+  }
+
+  @override
+  Future<List<String>> dislikedSongIds() async {
+    try {
+      return mapNeteaseDislikedSongIds(await _client.dislikeListRaw());
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  // ── ResourceSubscriptionSource ──
+
+  @override
+  Future<void> setPlaylistSubscribed(
+    int playlistId, {
+    required bool subscribed,
+  }) async {
+    _ensureWriteOk(
+      await _client.subscribePlaylistRaw(playlistId, subscribe: subscribed),
+    );
+  }
+
+  @override
+  Future<void> setAlbumSubscribed(int albumId, {required bool subscribed}) async {
+    _ensureWriteOk(
+      await _client.subscribeAlbumRaw(albumId, subscribe: subscribed),
+    );
+  }
+
+  @override
+  Future<void> setArtistSubscribed(
+    int artistId, {
+    required bool subscribed,
+  }) async {
+    _ensureWriteOk(
+      await _client.subscribeArtistRaw(artistId, subscribe: subscribed),
+    );
+  }
+
+  /// 写口统一收口：非 200 抛 [SourceFailure]（写侧契约如此）。
+  void _ensureWriteOk(String raw) {
+    final code = NeteaseClient.bodyCode(raw);
+    if (code == null || code == 200) return;
+    throw mapNeteaseCode(code);
+  }
+
+  // ── IntelligentPlaySource（心动模式） ──
+
+  @override
+  Future<List<Track>> nextIntelligentTracks({
+    required Track seed,
+    required String playlistId,
+    int count = 3,
+  }) async {
+    if (!_client.hasLogin) {
+      throw LoginRequired(l10n.qingXianDengLuZhangHao(l10n.wangYiYun));
+    }
+    final songId = int.tryParse(seed.id);
+    final pid = int.tryParse(playlistId);
+    // 无有效种子/上下文：不报错，返回空由续流层冷却（避免刷屏）。
+    if (songId == null || songId <= 0 || pid == null || pid <= 0) {
+      return const [];
+    }
+    final raw = await _client.playmodeIntelligenceRaw(
+      songId: songId,
+      playlistId: pid,
+      count: count,
+    );
+    final code = NeteaseClient.bodyCode(raw);
+    if (code != null && code != 200) {
+      throw mapNeteaseCode(code);
+    }
+    return mapNeteaseIntelligenceSongs(raw);
+  }
 
   /// 榜单**精选白名单**（数组顺序即首页「排行榜」横排的优先级）。
   ///
@@ -627,21 +752,59 @@ class NeteaseSource
   /// F3 只回 id（实测 1009 首），必须再打详情口才有歌名/歌手/封面；
   /// 批次大小取 [_likedDetailBatch]，避免单请求 `c` 数组过长。
   @override
-  Future<List<Track>> likedTracks() async {
+  Future<LikedTracksResult> likedTracks() async {
     final account = await currentAccount();
     final uid = int.tryParse(account?.userId ?? '') ?? 0;
     if (uid <= 0) throw LoginRequired(l10n.wangYiYunWeiDengLuWuFaDuQuWoXiHuan);
-    final ids = mapNeteaseLikedSongIds(await _client.likedSongIdsRaw(uid));
-    final out = <Track>[];
+    // 「我喜欢的音乐」的展示顺序 = 歌单自身的 `trackIds` 顺序（新加入在前）。
+    // 直接用 `song/like/get` 的 id 顺序会让「默认排序」看起来是乱的。
+    final ids = await _likedIdsInPlaylistOrder(uid);
+    final tracks = <Track>[];
+    final found = <String>{};
     for (var i = 0; i < ids.length; i += _likedDetailBatch) {
       final end = i + _likedDetailBatch > ids.length
           ? ids.length
           : i + _likedDetailBatch;
-      out.addAll(
-        mapNeteaseSongDetails(await _client.songDetailRaw(ids.sublist(i, end))),
+      final batch = mapNeteaseSongDetails(
+        await _client.songDetailRaw(ids.sublist(i, end)),
       );
+      tracks.addAll(batch);
+      for (final track in batch) {
+        found.add(track.id);
+      }
     }
-    return out;
+    // 歌单里有、详情取不到的（下架/无版权）：出「灰行 + 原因」，不静默丢弃。
+    final unavailable = <UnavailableLikedTrack>[
+      for (final id in ids)
+        if (!found.contains('$id'))
+          UnavailableLikedTrack(id: '$id', reason: l10n.geQuYiXiaJiaHuoWuBanQuan),
+    ];
+    return LikedTracksResult(tracks: tracks, unavailable: unavailable);
+  }
+
+  /// 取「我喜欢的音乐」的曲目 id，**按歌单顺序**（= 网页端显示的加入时间序）。
+  ///
+  /// 先经 F2 找到 `specialType == 5` 的默认单，再读它的 `trackIds`；
+  /// 任何一步失败就退回 F3 的 id 列表（顺序不保证，但至少能出歌）。
+  Future<List<int>> _likedIdsInPlaylistOrder(int uid) async {
+    try {
+      final page = mapNeteaseUserPlaylists(
+        await _client.userPlaylistsRaw(uid, limit: 1000),
+      );
+      for (final playlist in page.created) {
+        if (!playlist.isDefault) continue;
+        final playlistId = int.tryParse(playlist.id) ?? 0;
+        if (playlistId <= 0) break;
+        final ids = mapNeteasePlaylistTrackIds(
+          await _client.playlistDetailRaw(playlistId, n: 100000),
+        );
+        if (ids.isNotEmpty) return ids;
+        break;
+      }
+    } catch (_) {
+      // 落到 F3 兜底
+    }
+    return mapNeteaseLikedSongIds(await _client.likedSongIdsRaw(uid));
   }
 
   // ── UserLikedWriteSource（F4，需登录） ────────────────────
@@ -723,6 +886,35 @@ class NeteaseSource
   @override
   Future<NeteaseLevelInfo> userLevel() async {
     return mapNeteaseUserLevel(await _client.userLevelRaw());
+  }
+
+  // ── E6/E7：手机号 + 短信验证码登录（不走扫码会话） ──
+
+  @override
+  Future<void> sendSmsCode(String phone, {int countryCode = 86}) async {
+    final raw = await _client.sendSmsCaptchaRaw(phone, ctcode: countryCode);
+    final code = NeteaseClient.bodyCode(raw);
+    if (code != null && code != 200) {
+      throw mapNeteaseCode(code);
+    }
+  }
+
+  @override
+  Future<bool> loginWithSms(
+    String phone,
+    String captcha, {
+    int countryCode = 86,
+  }) async {
+    final raw = await _client.loginByCaptchaRaw(
+      phone,
+      captcha,
+      ctcode: countryCode,
+    );
+    final code = NeteaseClient.bodyCode(raw);
+    if (code != null && code != 200) {
+      throw mapNeteaseCode(code);
+    }
+    return (await currentAccount()) != null;
   }
 
   // ── 内部 ─────────────────────────────────────────────────
@@ -1065,6 +1257,10 @@ LoginQrStatus mapNeteaseQrStatus(int code) => switch (code) {
   801 => LoginQrStatus.waiting,
   802 => LoginQrStatus.scanned,
   803 => LoginQrStatus.confirmed,
+  // 8821：服务端不再接受这条扫码链路（实测文案「请切换其他登录方式或
+  // 升级新版本再试」）。当 unknown 静默重试会让 UI 永远停在「已扫码」。
+  8821 => LoginQrStatus.rejected,
+  8840 => LoginQrStatus.rejected,
   _ => LoginQrStatus.unknown,
 };
 

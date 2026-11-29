@@ -1,5 +1,16 @@
 {
   "@@locale": "ja",
+  "buGanXingQu": "興味なし",
+  "yiBiaoJiWeiBuGanXingQu": "興味なしに設定しました",
+  "xiangSiGeQu": "似ている曲",
+  "xiangSiGeShou": "似ているアーティスト",
+  "xinDongMoShi": "ハートビートモード",
+  "xinDongMoShiYiKaiQi": "ハートビートモード ON",
+  "geQuYiXiaJiaHuoWuBanQuan": "配信終了または権利制限",
+  "saoMaDengLu": "スキャンでログイン",
+  "shouJiHaoDengLu": "電話番号でログイン",
+  "faSongYanZhengMa": "認証コードを送信",
+  "yanZhengMaYiFaSong": "認証コードを送信しました",
   "sheZhi": "設定",
   "boFang": "再生",
   "fanYin": "泛音",
@@ -1181,5 +1192,8 @@
   "beiSuWithLabel": "再生速度 · {p1}",
   "wuFaDaKaiShiPinDiZhi": "動画 URL を開けません",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "弾幕の読み込みに失敗しました。閉じてから再度開いてください",
-  "huanYuan": "復元"
+  "huanYuan": "復元",
+  "dengLuYiGuoQi": "ログインの有効期限切れ",
+  "dengLuYiGuoQiZhengWen": "{p1} のログイン状態が無効になりました。クラウドのプレイリストと「好きな曲」を同期するには、もう一度ログインしてください。",
+  "chongXinDengLu": "再ログイン"
 }

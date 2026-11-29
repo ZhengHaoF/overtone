@@ -1,12 +1,16 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../../session/session_expiry_bus.dart';
+import '../../source/music_platform.dart';
 import '../../source/music_source.dart';
 import 'netease_crypto.dart';
 import 'netease_endpoints.dart';
 import 'netease_failures.dart';
+import 'netease_xeapi.dart';
 import '../network_log.dart';
 import 'package:overtone/l10n/l10n.dart';
 
@@ -57,6 +61,10 @@ class NeteaseClient {
           } else if (_cookies.isNotEmpty) {
             options.headers['Cookie'] = _cookieHeader();
           }
+          // xeapi / 握手需要独立 Cookie 串（含 os=android、deviceId 等），
+          // 且不能混入 weapi 的 __csrf 上下文。
+          final rawCookie = options.extra['__rawCookie'] as String?;
+          if (rawCookie != null) options.headers['Cookie'] = rawCookie;
           NetworkLogHub.emit(
             NetworkLog(
               id: options.extra['__id'] as String,
@@ -112,6 +120,12 @@ class NeteaseClient {
   int _qrGeneration = 0;
   bool _preheated = false;
 
+  /// xeapi 公钥状态（`/api/bsr/sk/get` 下发，含 publicKey / sk / version）。
+  Map<String, dynamic>? _xeapiKey;
+  String _xeapiSessionId = '';
+  Uint8List? _xeapiSessionKey;
+  String? _deviceId;
+
   static final Random _rnd = Random.secure();
 
   static String _randomHex(int len) {
@@ -145,9 +159,11 @@ class NeteaseClient {
       _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
   void _absorbSetCookie(Response res) {
-    final isolated = res.requestOptions.extra['__qrRequest'] == true;
-    if (isolated &&
-        res.requestOptions.extra['__qrGeneration'] != _qrGeneration) {
+    final isQr = res.requestOptions.extra['__qrRequest'] == true;
+    final isolated = isQr && res.requestOptions.extra['__qrIsolated'] == true;
+    // 代际守卫：旧扫码会话的响应（包括登出之后才回来的）一律丢弃，
+    // 不管它落在隔离罐还是主罐。
+    if (isQr && res.requestOptions.extra['__qrGeneration'] != _qrGeneration) {
       return;
     }
     final target = isolated ? _qrCookies : _cookies;
@@ -218,14 +234,21 @@ class NeteaseClient {
     Map<String, dynamic> params, {
     bool usePersistedCookies = true,
     String host = NeteaseEndpoints.interfaceHost,
+    String? rawCookie,
   }) {
     final p = path.startsWith('/') ? path : '/$path';
-    final full = p.startsWith('/eapi') ? p : '/eapi$p';
+    // api-enhanced：`url = '/eapi/' + uri.substr(5)`——module 写 `/api/x` 时
+    // 实际打 `/eapi/x`。不做这步会得到 `/eapi/api/x`（实测 wikiInfo 404）。
+    final normalized = p.startsWith('/api') ? p.substring(4) : p;
+    final full = normalized.startsWith('/eapi')
+        ? normalized
+        : '/eapi$normalized';
     return _request(
       url: '$host$full',
       params: params,
       weapi: false,
       usePersistedCookies: usePersistedCookies,
+      rawCookie: rawCookie,
     );
   }
 
@@ -260,6 +283,445 @@ class NeteaseClient {
     );
   }
 
+  // ── xeapi 通道（api-enhanced `util/crypto.js` + `request.js` xeapi 分支） ──
+
+  /// 设备 ID：52 位大写 hex，与 api-enhanced `generateDeviceId` 同口径。
+  String get deviceId => _deviceId ??= _generateDeviceId();
+
+  static String _generateDeviceId() {
+    const hexChars = '0123456789ABCDEF';
+    final sb = StringBuffer();
+    for (var i = 0; i < 52; i++) {
+      sb.write(hexChars[_rnd.nextInt(hexChars.length)]);
+    }
+    return sb.toString();
+  }
+
+  /// `x-buildver`：10 位日期串（api-enhanced 用 `now().substr(0,10)`）。
+  String get _buildver {
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    return '$ms'.substring(0, 10);
+  }
+
+  /// xeapi 专用 Cookie 串（`request.js` 的 `xeapiCookie`）。
+  String _xeapiCookie() {
+    final merged = <String, String>{
+      ..._cookies,
+      'os': 'android',
+      'osver': '16',
+      'appver': '9.1.65',
+      'buildver': _buildver,
+      'deviceId': deviceId,
+      'sDeviceId': deviceId,
+    };
+    return merged.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  /// 拉 xeapi 公钥（api-enhanced `module/register_xeapikey.js`）。
+  ///
+  /// 验签规则：`data.signature == xeapiSign(data.timestamp, nonce)`，
+  /// 不一致直接抛——避免把中间人下发的公钥当可信输入。
+  Future<void> ensureXeapiKey({bool force = false}) async {
+    if (!force && _xeapiKey != null) return;
+    final nonce = List.generate(16, (_) => _rnd.nextInt(10)).join();
+    final timestamp = '${DateTime.now().millisecondsSinceEpoch}';
+    final data = {
+      'appVersion': NeteaseXeapi.appVersion,
+      'currentKeyVersion': _xeapiKey?['version'] ?? '',
+      'deviceId': deviceId,
+      'nonce': nonce,
+      'os': 'android',
+      'requestType': 'active',
+      'signature': NeteaseXeapi.sign(timestamp, nonce),
+      't1': '',
+      't2': '',
+      'timestamp': timestamp,
+      'uid': '',
+    };
+    final form = data.entries
+        .map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent('${e.value}')}')
+        .join('&');
+    final res = await _dio.post<String>(
+      '${NeteaseEndpoints.interfaceHost}${NeteaseEndpoints.xeapiSkGet}',
+      data: form,
+      options: Options(
+        extra: {'__usePersistedCookies': false, '__rawCookie': 'deviceId=$deviceId'},
+        contentType: 'application/x-www-form-urlencoded; charset=utf-8',
+        responseType: ResponseType.plain,
+        headers: {'User-Agent': NeteaseEndpoints.androidAppUa},
+      ),
+    );
+    final body = jsonDecode(res.data ?? '{}') as Map<String, dynamic>;
+    final payload = body['data'] as Map<String, dynamic>?;
+    final signature = payload?['signature'] as String?;
+    final ts = payload?['timestamp'];
+    if (signature != null &&
+        ts != null &&
+        NeteaseXeapi.sign('$ts', nonce) != signature) {
+      throw StateError('xeapi 公钥响应验签失败');
+    }
+    final encrypted = payload?['encryptedData'] as String?;
+    if (encrypted == null || encrypted.isEmpty) {
+      throw StateError('xeapi 公钥响应缺失 encryptedData（code=${body['code']}）');
+    }
+    final key = NeteaseXeapi.decryptPublicKey(encrypted);
+    if ((key['publicKey'] as String?)?.isEmpty ?? true) {
+      throw StateError('xeapi 公钥响应缺失 publicKey');
+    }
+    _xeapiKey = key;
+  }
+
+  /// xeapi 加密请求（`/xeapi/` + 剥掉 `/api` 的短路径）。
+  ///
+  /// 响应是裸字节（arraybuffer）：AES-ECB(eapiKey) →（可选）gunzip → JSON，
+  /// 这里解完再 `jsonEncode` 回字符串，保持上层「raw body」约定不变。
+  Future<String> callXeApi(
+    String path,
+    Map<String, dynamic> params, {
+    String host = NeteaseEndpoints.interface3Host,
+  }) async {
+    await ensureXeapiKey();
+    final p = path.startsWith('/') ? path : '/$path';
+    final apiPath = p.startsWith('/api') ? p : '/api$p';
+    final encrypted = NeteaseXeapi.encrypt(
+      uri: apiPath,
+      data: params,
+      publicKeyState: _xeapiKey!,
+      sessionKey: _xeapiSessionKey,
+      sessionId: _xeapiSessionId,
+    );
+    final form = encrypted.entries
+        .map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    final res = await _dio.post<List<int>>(
+      '$host/xeapi${apiPath.substring(4)}',
+      data: form,
+      options: Options(
+        extra: {'__usePersistedCookies': false, '__rawCookie': _xeapiCookie()},
+        contentType: 'application/x-www-form-urlencoded; charset=utf-8',
+        responseType: ResponseType.bytes,
+        headers: {
+          'User-Agent': NeteaseEndpoints.androidAppUa,
+          'X-Client-Enc-State': 'ENCRYPTED',
+          'x-aeapi': 'true',
+          'x-deviceid': deviceId,
+          'x-os': 'android',
+          'x-osver': '16',
+          'x-appver': '9.1.65',
+          'x-sdeviceid': deviceId,
+          'x-buildver': _buildver,
+          if ((_cookies['MUSIC_U'] ?? '').isNotEmpty)
+            'x-music-u': _cookies['MUSIC_U']!,
+        },
+      ),
+    );
+    final sid = res.headers.value('x-encr-ssid');
+    final skey = res.headers.value('x-encr-sskey');
+    if (sid != null && skey != null && skey.isNotEmpty) {
+      _xeapiSessionId = sid;
+      _xeapiSessionKey = Uint8List.fromList(utf8.encode(skey));
+    }
+    final bytes = res.data ?? const <int>[];
+    if (bytes.isEmpty) return '{"code":-1,"message":"xeapi empty body"}';
+    try {
+      return jsonEncode(NeteaseXeapi.decryptResponse(bytes));
+    } catch (e) {
+      return jsonEncode({'code': -1, 'message': 'xeapi decrypt failed: $e'});
+    }
+  }
+
+  /// 游客 cookie（api-enhanced `module/register_anonimous.js`）。
+  ///
+  /// username = `base64(deviceId + ' ' + base64(md5(xor(deviceId))))`；成功后
+  /// 服务端下发的 `MUSIC_A` / `__csrf` 等由拦截器吸收进会话。
+  Future<String> registerAnonymous() {
+    return callXeApi(NeteaseEndpoints.registerAnonymous, {
+      'username': NeteaseXeapi.anonymousUsername(deviceId),
+    });
+  }
+
+  /// 登录续期（`module/login_refresh.js`，明文 `/api/login/token/refresh`）。
+  Future<String> refreshLoginToken() {
+    return callPlainApi(NeteaseEndpoints.loginRefresh, const {});
+  }
+
+  // ── 听歌上报（api-enhanced `module/scrobble.js`） ──────────
+
+  /// `startplay` 跳：只写「最近播放」。
+  static Map<String, dynamic> scrobbleStartplayParams({
+    required int songId,
+    int? sourceId,
+  }) {
+    final sid = sourceId ?? songId;
+    return {
+      'logs': jsonEncode([
+        {
+          'action': 'startplay',
+          'json': {
+            'id': songId,
+            'type': 'song',
+            'mainsite': '1',
+            'mainsiteWeb': '1',
+            'content': 'id=$sid',
+          },
+        },
+      ]),
+    };
+  }
+
+  /// `play` 跳：涨「听歌排行」计数（[time] 为本次实听秒数）。
+  static Map<String, dynamic> scrobblePlayParams({
+    required int songId,
+    int? sourceId,
+    int time = 0,
+  }) {
+    final sid = sourceId ?? songId;
+    return {
+      'logs': jsonEncode([
+        {
+          'action': 'play',
+          'json': {
+            'download': 0,
+            'end': 'playend',
+            'id': songId,
+            'sourceId': sid,
+            'time': time,
+            'type': 'song',
+            'wifi': 0,
+            'source': 'list',
+            'mainsite': '1',
+            'mainsiteWeb': '1',
+            'content': 'id=$sid',
+          },
+        },
+      ]),
+    };
+  }
+
+  /// 听歌打卡：**两跳** `/api/feedback/weblog`（eapi，`clientlog` 域）。
+  ///
+  /// 口径同 api-enhanced `module/scrobble.js`：
+  /// - cookie 注入 `os=osx`（桌面端上报形态），故传 [rawCookie]；
+  /// - `startplay` → 「最近播放」；`play` → 「听歌排行」计数。
+  ///
+  /// 登录态缺失时服务端也只是不计数，不当作错误抛出。
+  Future<String> scrobble({
+    required int songId,
+    int? sourceId,
+    int time = 0,
+  }) async {
+    final cookie = <String, String>{
+      ..._cookies,
+      'os': 'osx',
+    }.entries.map((e) => '${e.key}=${e.value}').join('; ');
+    final startplay = await callEApi(
+      NeteaseEndpoints.weblog,
+      scrobbleStartplayParams(songId: songId, sourceId: sourceId),
+      host: NeteaseEndpoints.clientLogHost,
+      rawCookie: cookie,
+    );
+    final play = await callEApi(
+      NeteaseEndpoints.weblog,
+      scrobblePlayParams(songId: songId, sourceId: sourceId, time: time),
+      host: NeteaseEndpoints.clientLogHost,
+      rawCookie: cookie,
+    );
+    return jsonEncode({
+      'code': 200,
+      'startplay': jsonDecode(startplay),
+      'play': jsonDecode(play),
+    });
+  }
+
+  // ── C5：高价值接口（参数逐口对齐 api-enhanced module） ──────────
+
+  /// api-enhanced 的 weapi 会把路径前缀一起换掉：`/api/x` → `/weapi/x`。
+  Future<String> callWeApiApiPath(
+    String apiPath,
+    Map<String, dynamic> params,
+  ) {
+    final p = apiPath.startsWith('/api') ? apiPath.substring(4) : apiPath;
+    return callWeApiAt(
+      '${NeteaseEndpoints.mainHost}/weapi$p',
+      params: params,
+    );
+  }
+
+  // —— 相似推荐（`module/simi_*.js`，weapi） ——
+
+  /// 相似推荐列表的共用参数体（`songid` + 分页）。
+  static Map<String, dynamic> simiParams({
+    required int seed,
+    int limit = 50,
+    int offset = 0,
+  }) => {'songid': seed, 'limit': limit, 'offset': offset};
+
+  Future<String> simiSongsRaw(int songId, {int limit = 50, int offset = 0}) =>
+      callWeApiApiPath(
+        NeteaseEndpoints.simiSong,
+        simiParams(seed: songId, limit: limit, offset: offset),
+      );
+
+  Future<String> simiArtistsRaw(int artistId) => callWeApiApiPath(
+    NeteaseEndpoints.simiArtist,
+    {'artistid': artistId},
+  );
+
+  Future<String> simiPlaylistsRaw(
+    int songId, {
+    int limit = 50,
+    int offset = 0,
+  }) => callWeApiApiPath(
+    NeteaseEndpoints.simiPlaylist,
+    simiParams(seed: songId, limit: limit, offset: offset),
+  );
+
+  Future<String> simiMvsRaw(String mvid) =>
+      callWeApiApiPath(NeteaseEndpoints.simiMv, {'mvid': mvid});
+
+  Future<String> simiUsersRaw(int songId, {int limit = 50, int offset = 0}) =>
+      callWeApiApiPath(
+        NeteaseEndpoints.simiUser,
+        simiParams(seed: songId, limit: limit, offset: offset),
+      );
+
+  // —— 日推负反馈 ——
+
+  /// 「不感兴趣」参数体（`resType: 4` = 单曲，`sceneType: 1` = 日推）。
+  static Map<String, dynamic> recommendDislikeParams(int songId) => {
+    'resId': songId,
+    'resType': 4,
+    'sceneType': 1,
+  };
+
+  Future<String> recommendDislikeRaw(int songId) => callWeApiApiPath(
+    NeteaseEndpoints.recommendDislike,
+    recommendDislikeParams(songId),
+  );
+
+  /// 不喜欢列表（**xeapi**，需先握手）。
+  Future<String> dislikeListRaw() =>
+      callXeApi(NeteaseEndpoints.dislikeList, const {});
+
+  // —— 心动模式（`module/playmode_intelligence_list.js`，明文） ——
+
+  /// `type` 固定 `fromPlayOne`；[playlistId] 缺省为空串（与 module 同形）。
+  static Map<String, dynamic> intelligenceParams({
+    required int songId,
+    int? playlistId,
+    int? startMusicId,
+    int count = 1,
+  }) => {
+    'songId': songId,
+    'type': 'fromPlayOne',
+    'playlistId': playlistId ?? '',
+    'startMusicId': startMusicId ?? songId,
+    'count': count,
+  };
+
+  Future<String> playmodeIntelligenceRaw({
+    required int songId,
+    int? playlistId,
+    int? startMusicId,
+    int count = 1,
+  }) => callPlainApi(
+    NeteaseEndpoints.playmodeIntelligence,
+    intelligenceParams(
+      songId: songId,
+      playlistId: playlistId,
+      startMusicId: startMusicId,
+      count: count,
+    ),
+  );
+
+  // —— 收藏 / 关注写侧 ——
+
+  /// 歌单订阅（**eapi**）。`checkToken` 是 api-enhanced 的 `APP_CONF.checkToken`
+  /// 静态值；服务端换代后可能失效，失效时由调用方降级提示，不阻塞主流程。
+  Future<String> subscribePlaylistRaw(
+    int playlistId, {
+    bool subscribe = true,
+  }) => callEApi(
+    subscribe
+        ? NeteaseEndpoints.playlistSubscribeEapi
+        : NeteaseEndpoints.playlistUnsubscribeEapi,
+    {
+      'id': playlistId,
+      if (subscribe) 'checkToken': checkToken,
+    },
+  );
+
+  /// api-enhanced `util/config.json` 的 `APP_CONF.checkToken`（写操作防作弊牌）。
+  static const String checkToken =
+      '9ca17ae2e6ffcda170e2e6ee8af14fbabdb988f225b3868eb2c15a879b9a83d274a790ac8ff54a97b889d5d42af0feaec3b92af58cff99c470a7eafd88f75e839a9ea7c14e909da883e83fb692a3abdb6b92adee9e';
+
+  Future<String> subscribeAlbumRaw(int albumId, {bool subscribe = true}) =>
+      callWeApiApiPath(
+        subscribe
+            ? NeteaseEndpoints.albumSubscribe
+            : NeteaseEndpoints.albumUnsubscribe,
+        {'id': albumId},
+      );
+
+  /// 歌手关注：两个参数都得带（`artistIds` 是单元素 JSON 数组字符串）。
+  Future<String> subscribeArtistRaw(int artistId, {bool subscribe = true}) =>
+      callWeApiApiPath(
+        subscribe
+            ? NeteaseEndpoints.artistSubscribe
+            : NeteaseEndpoints.artistUnsubscribe,
+        {'artistId': artistId, 'artistIds': '[$artistId]'},
+      );
+
+  Future<String> followUserRaw(int userId, {bool follow = true}) =>
+      callWeApiApiPath(
+        '${follow ? NeteaseEndpoints.userFollow : NeteaseEndpoints.userUnfollow}$userId',
+        const {},
+      );
+
+  Future<String> subscribeMvRaw(String mvid, {bool subscribe = true}) =>
+      callWeApiApiPath(
+        subscribe
+            ? NeteaseEndpoints.mvSubscribe
+            : NeteaseEndpoints.mvUnsubscribe,
+        {'mvId': mvid, 'mvIds': '["$mvid"]'},
+      );
+
+  // —— 歌曲详情增强（明文） ——
+
+  Future<String> songCreatorsRaw(int songId) =>
+      callPlainApi(NeteaseEndpoints.songCreators, {'songId': songId});
+
+  Future<String> songMusicDetailRaw(int songId) =>
+      callPlainApi(NeteaseEndpoints.songMusicDetail, {'songId': songId});
+
+  /// 副歌区间：`ids` 是 **JSON 字符串**（不是数组）。
+  Future<String> songChorusRaw(int songId) => callPlainApi(
+    NeteaseEndpoints.songChorus,
+    {'ids': jsonEncode([songId])},
+  );
+
+  Future<String> songRedCountRaw(int songId) =>
+      callPlainApi(NeteaseEndpoints.songRedCount, {'songId': songId});
+
+  Future<String> songDynamicCoverRaw(int songId) =>
+      callPlainApi(NeteaseEndpoints.songDynamicCover, {'songId': songId});
+
+  /// 歌曲百科（**eapi**）：`extJson` 里嵌 `playingResource.current`。
+  Future<String> songWikiInfoRaw(int songId) => callEApi(
+    NeteaseEndpoints.songWikiInfo,
+    {
+      'extJson': jsonEncode({
+        'states': {
+          'playingResource': {'current': songId, 'scene': 'songWiki'},
+        },
+      }),
+      'positionCode': 'songWikiMainPosition',
+    },
+  );
+
+  Future<String> songWikiSummaryRaw(int songId) =>
+      callPlainApi(NeteaseEndpoints.songWikiSummary, {'songId': songId});
+
   Future<String> _request({
     required String url,
     required Map<String, dynamic> params,
@@ -267,6 +729,7 @@ class NeteaseClient {
     bool plain = false,
     bool usePersistedCookies = true,
     Map<String, String>? extraHeaders,
+    String? rawCookie,
   }) async {
     final res = await _requestDetailed(
       url: url,
@@ -275,7 +738,22 @@ class NeteaseClient {
       plain: plain,
       usePersistedCookies: usePersistedCookies,
       extraHeaders: extraHeaders,
+      rawCookie: rawCookie,
     );
+    // 301 = 会话失效。只有「带持久化 cookie 且本地确有 MUSIC_U」才提醒：
+    // 游客接口（usePersistedCookies=false）和扫码流程里的 301 不算过期。
+    //
+    // 先用轻量正则预筛，避免给每个成功响应都做一次 JSON 解析；命中后再用
+    // bodyCode（JSON 优先）确认，排除嵌套对象里的偶然 301。
+    if (usePersistedCookies &&
+        hasLogin &&
+        _code301Re.hasMatch(res.body) &&
+        bodyCode(res.body) == 301) {
+      sessionExpiryBus.report(
+        MusicPlatform.netease,
+        l10n.dengLuZhuangTaiYiShiXiaoQingChongXinDengLu,
+      );
+    }
     return res.body;
   }
 
@@ -287,6 +765,7 @@ class NeteaseClient {
     bool plain = false,
     bool usePersistedCookies = true,
     Map<String, String>? extraHeaders,
+    String? rawCookie,
   }) async {
     if (weapi && usePersistedCookies) {
       await ensureWeapiSession();
@@ -321,7 +800,11 @@ class NeteaseClient {
       options: Options(
         extra: {
           '__usePersistedCookies': usePersistedCookies,
+          '__rawCookie': ?rawCookie,
           '__qrRequest':
+              uri.path == NeteaseEndpoints.qrUnikey ||
+              uri.path == NeteaseEndpoints.qrCheck,
+          '__qrIsolated':
               !usePersistedCookies &&
               (uri.path == NeteaseEndpoints.qrUnikey ||
                   uri.path == NeteaseEndpoints.qrCheck),
@@ -342,8 +825,27 @@ class NeteaseClient {
 
   static final RegExp _bodyCodeRe = RegExp(r'"code"\s*:\s*(-?\d+)');
 
+  /// 301 的廉价预筛：只为跳过绝大多数成功响应的 JSON 解析，不承担判定
+  /// （最终仍由 [bodyCode] 的 JSON 口径确认）。
+  static final RegExp _code301Re = RegExp(r'"code"\s*:\s*301\b');
+
   /// 从响应体里取业务 `code`（无则 null）。
+  ///
+  /// **JSON 优先**：先 `jsonDecode` 再取顶层 `code`。纯正则取「第一个
+  /// `"code"`」在嵌套对象上会取错——实测（2026-11-29）`simiSong` 的曲目
+  /// 对象里有 `"code":0`，正则会把 200 误判成 0，导致写口/重试逻辑误触发。
   static int? bodyCode(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['code'] != null) {
+        final value = decoded['code'];
+        if (value is int) return value;
+        if (value is num) return value.toInt();
+        return int.tryParse('$value');
+      }
+    } catch (_) {
+      // 非 JSON（或超大/截断）：退回正则。
+    }
     final m = _bodyCodeRe.firstMatch(raw);
     return m == null ? null : int.tryParse(m.group(1)!);
   }
@@ -741,20 +1243,6 @@ class NeteaseClient {
 
   // ── 扫码登录（E2/E3，对齐 Neri `NeteaseQrLoginClient`） ─────
 
-  /// Neri 扫码链路专用桌面 UA（与常规探测 UA 不同）。
-  static const _qrUa =
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
-      'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36 '
-      'Edg/149.0.0.0';
-
-  /// 扫码链路附加头（Neri `executeWeApiPost` 固定带的 web 端标记）。
-  static const Map<String, String> _qrHeaders = {
-    'User-Agent': _qrUa,
-    'x-os': 'web',
-    'x-channelsource': 'undefined',
-    'nm-gcore-status': '1',
-  };
-
   static final RegExp _unikeyRe = RegExp(r'"unikey"\s*:\s*"([^"]*)"');
   static final RegExp _msgRe = RegExp(r'"(?:message|msg)"\s*:\s*"([^"]*)"');
 
@@ -769,19 +1257,16 @@ class NeteaseClient {
     return 'v1_${deviceId}_web_login_${DateTime.now().millisecondsSinceEpoch}';
   }
 
-  /// 二维码内容不是裸 unikey，而是 scanlogin URL（Neri L410-426）。
-  static String buildScanLoginUrl(String key, String chainId) {
-    return Uri.parse('${NeteaseEndpoints.mainHost}/st/platform/scanlogin')
-        .replace(
-          queryParameters: {
-            'codekey': key,
-            'chainId': chainId,
-            'hdw_device': 'web',
-            'hdw_appid': 'web',
-            'hitExp': '1',
-          },
-        )
-        .toString();
+  /// 二维码内容：`/login?codekey=<key>`。
+  ///
+  /// 这是 2026-09-24 实机跑通 801→802→803 的形态。09-25 对齐 Neri 改成
+  /// `/st/platform/scanlogin?codekey=..&chainId=..`：带 `chainId` 会把扫码绑定到
+  /// 「某个 web 会话」，服务端随后要求设备指纹（`ydDeviceToken`），而桌面端
+  /// 没有 WebView 无法生成 → 扫完必回 8821。故回归旧形态，[chainId] 保留仅为
+  /// 兼容旧调用方，不再拼进 URL。
+  static String buildScanLoginUrl(String key, [String? chainId]) {
+    return Uri.parse('${NeteaseEndpoints.mainHost}/login')
+        .replace(queryParameters: {'codekey': key}).toString();
   }
 
   /// 合并 cookies + refresh token（`MUSIC_U` 缺失时用 refresh token 顶替）。
@@ -810,8 +1295,10 @@ class NeteaseClient {
       url: '${NeteaseEndpoints.mainHost}${NeteaseEndpoints.qrUnikey}',
       params: {'type': 1, 'noCheckToken': true},
       weapi: true,
-      usePersistedCookies: false,
-      extraHeaders: _qrHeaders,
+      // 恢复 2026-09-24 实测跑通 803 的形态：主 cookie 罐 + 不携带扫码专用头。
+      // 09-25 改成「隔离罐 + _qrHeaders + chainId」后，扫码后轮询被服务端以
+      // 8821 拒绝（需 WebView 设备指纹才成立）；桌面端拿不到指纹，故回归旧形态。
+      usePersistedCookies: true,
     );
     final code = bodyCode(raw);
     final key = _unikeyRe.firstMatch(raw)?.group(1)?.trim() ?? '';
@@ -823,7 +1310,10 @@ class NeteaseClient {
       generation: generation,
       key: key,
       chainId: chainId,
-      qrContent: buildScanLoginUrl(key, chainId),
+      // 不用 scanlogin + chainId 形态：带 chainId 会把扫码绑定到「某个 web 会话」，
+      // 服务端随后要求设备指纹（ydDeviceToken），桌面端无 WebView 无法满足。
+      // 09-24 实测能走到 803 的是这个旧形态。
+      qrContent: buildScanLoginUrl(key),
     );
   }
 
@@ -848,12 +1338,7 @@ class NeteaseClient {
         'ydDeviceToken': ydDeviceToken,
       },
       weapi: true,
-      usePersistedCookies: false,
-      extraHeaders: {
-        ..._qrHeaders,
-        'x-loginmethod': 'QrCode',
-        'x-login-chain-id': session.chainId,
-      },
+      usePersistedCookies: true,
     );
     return NeteaseQrCheckResult(
       code: bodyCode(res.body) ?? -1,

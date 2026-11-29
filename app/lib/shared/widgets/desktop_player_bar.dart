@@ -91,10 +91,14 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
     final content = Row(
       children: [
         // ---------------- 左侧：歌曲信息 ----------------
-        Flexible(
-          child: ConstrainedBox(
-            // 左侧信息区弹性伸缩：窄窗让位给进度/控制区，宽窗不超过 340。
-            constraints: const BoxConstraints(minWidth: 180, maxWidth: 340),
+        SizedBox(
+          // 与右侧等宽（300）：左右等宽 → 中间 `Expanded` 对称 →
+          // 控制键+进度条才是真正的「窗口居中」，而不是「剩余空间居中」。
+          //
+          // ⚠️ 历史坑：这里曾包过 `Flexible`（fit: loose），它会和中间的
+          // `Expanded` 平分剩余宽度，而自身只用 ≤340，多分到的部分退不回去，
+          // 导致右侧白白空出约 794px（2576 宽窗口实测）。现为固定宽 + 非 flex。
+          width: 300,
             child: track == null
                 ? Row(
                     children: [
@@ -188,7 +192,11 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            MouseRegion(
+                            // 第一行：标题 · 歌手
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: MouseRegion(
                               cursor: SystemMouseCursors.click,
                               child: Semantics(
                                 button: true,
@@ -211,8 +219,17 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            MouseRegion(
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '·',
+                                  style: theme.caption.copyWith(
+                                    color: theme.textTertiary,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: MouseRegion(
                               cursor: track.hasArtistId
                                   ? SystemMouseCursors.click
                                   : SystemMouseCursors.basic,
@@ -254,34 +271,54 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                 ),
                               ),
                             ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            // 第二行：收藏 / MV（参考图把动作图标下移，横向更省空间）
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                LikeButton(
+                                  liked: isLiked,
+                                  onToggle: () => ref
+                                      .read(likesProvider.notifier)
+                                      .toggle(track),
+                                  size: 18,
+                                  activeColor: theme.favorite,
+                                  inactiveColor: theme.textTertiary,
+                                ),
+                                const SizedBox(width: 6),
+                                MvEntryButton(track: track, size: 18),
+                              ],
+                            ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      // 播放 MV（这首歌有 MV 时露出）
-                      MvEntryButton(track: track, size: 20),
-                      const SizedBox(width: 8),
-                      // 喜欢按钮
-                      LikeButton(
-                        liked: isLiked,
-                        onToggle: () =>
-                            ref.read(likesProvider.notifier).toggle(track),
-                        size: 20,
-                        activeColor: theme.favorite,
-                        inactiveColor: theme.textTertiary,
-                      ),
                     ],
                   ),
-          ),
         ),
 
         // ---------------- 中间：控制按钮 + 进度条 ----------------
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
+          child: LayoutBuilder(
+            builder: (context, barCons) {
+              // 参考图：进度条约占窗口宽的 36%（它 1920 宽下约 700px）。
+              // 必须给**确定宽度**：只给 maxWidth 时 Column 在 loose 约束下会按
+              // 子项固有宽收缩，进度条被压成 200px。窄窗用下限 460 自动收缩。
+              const preferred = 0.40;
+              final groupWidth = (barCons.maxWidth * preferred)
+                  .clamp(460.0, 1000.0)
+                  .toDouble()
+                  .clamp(0.0, barCons.maxWidth);
+              return Center(
+                child: SizedBox(
+                  width: groupWidth,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
                 // 控制按钮栏
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -386,21 +423,31 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                       final progress = (currentPos / duration).clamp(0.0, 1.0);
                       return Row(
                         children: [
-                          Text(
-                            _formatDuration(currentPos),
-                            style: archive || magi
-                                ? theme.caption.copyWith(
-                                    letterSpacing: 0.6,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                    color: magi ? ev.textSecondary : null,
-                                  )
-                                : theme.caption.copyWith(
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
+                          // 时间标签用固定宽 + FittedBox：`Flexible` 是 loose flex，
+                          // 会和 `Expanded` 滑条平分宽度且用不完余量退不回去，
+                          // 滑条就会被挤成 ~150px、整组看着很偏。
+                          SizedBox(
+                            width: 44,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _formatDuration(currentPos),
+                                style: archive || magi
+                                    ? theme.caption.copyWith(
+                                        letterSpacing: 0.6,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                        color: magi ? ev.textSecondary : null,
+                                      )
+                                    : theme.caption.copyWith(
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -470,35 +517,46 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                   ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '-${_formatDuration((duration - currentPos).clamp(0, duration))}',
-                            style: archive || magi
-                                ? theme.caption.copyWith(
-                                    letterSpacing: 0.6,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                    color: magi ? ev.accent : null,
-                                  )
-                                : theme.caption.copyWith(
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
+                          SizedBox(
+                            width: 48,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '-${_formatDuration((duration - currentPos).clamp(0, duration))}',
+                                style: archive || magi
+                                    ? theme.caption.copyWith(
+                                        letterSpacing: 0.6,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                        color: magi ? ev.accent : null,
+                                      )
+                                    : theme.caption.copyWith(
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                              ),
+                            ),
                           ),
                         ],
                       );
                     },
                   ),
                 ),
-              ],
-            ),
+                  ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
 
         // ---------------- 右侧：音质、音量、桌面歌词、播放列表 ----------------
         SizedBox(
-          width: 260,
+          width: 300,
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerRight,
@@ -673,7 +731,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                 ),
               ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
       child: content,
     );
   }

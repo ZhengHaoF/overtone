@@ -19,11 +19,14 @@ import '../../core/api/endpoints.dart';
 import '../../core/api/kugou/credential_transport.dart';
 import '../../core/api/kugou/kugou_client.dart';
 import '../../core/api/kugou/kugou_crypto.dart';
+import '../../core/api/kugou/kugou_error_text.dart';
 import '../../core/api/kugou/kugou_sign.dart';
 import '../../core/api/mappers.dart' show mapCloudCapacity, mapCloudTrack;
 import '../../core/api/network_error_text.dart';
 import '../../core/models/cloud_models.dart';
 import '../../core/models/track.dart';
+import '../../core/session/session_expiry_bus.dart';
+import '../../core/source/music_platform.dart';
 import '../../core/source/music_source.dart';
 import '../../features/auth/auth_token_holder.dart';
 import '../storage/device_identity.dart';
@@ -859,10 +862,20 @@ class CloudRepository {
     final code = _intOf(
       body['error_code'] ?? body['err_code'] ?? body['errcode'],
     );
-    if (code == 20018 || message.contains('登录已过期') || message.contains('未登录')) {
-      throw LoginRequired(message);
+    // 20017 云端歌单/云盘鉴权失败、20018 登录态无效、20028 SSA 风控：本地 token
+    // 还在，服务端已经不认。若只抛 UpstreamChanged，界面就只剩一行
+    // 「获取云盘列表失败（error_code=20017）」，用户只能自己去设置里退出重登；
+    // 这里按 kugou_source 的同一条口径上报 sessionExpiryBus，交由根级
+    // SessionExpiryGate 弹「重新登录」。
+    if (code == 20017 ||
+        code == 20018 ||
+        code == 20028 ||
+        message.contains('登录已过期') ||
+        message.contains('安全验证') ||
+        message.contains('SSA')) {
+      throw _sessionExpired(code, message);
     }
-    if (code == 20028 || message.contains('安全验证') || message.contains('SSA')) {
+    if (message.contains('未登录')) {
       throw LoginRequired(message);
     }
     if (message.contains('URL过滤') || message.contains('网络网关')) {
@@ -872,6 +885,23 @@ class CloudRepository {
       throw UpstreamChanged('$message（error_code=$code）');
     }
     throw UpstreamChanged(message);
+  }
+
+  /// 「本地有登录态、服务端说失效」：换成可读文案并上报全局过期事件。
+  ///
+  /// 上游 20017 常带空 `msg`，直接透传会显示成兜底文案 + 裸错误码，所以按
+  /// [describeKugouErrorCode] 统一成「…鉴权失败（20017），请退出后重新登录」。
+  SessionExpired _sessionExpired(int code, String message) {
+    final text = code == 20017 || code == 20018 || code == 20028
+        ? describeKugouErrorCode(code, fallback: message)
+        : message;
+    lastError = text;
+    final auth = AuthTokenHolder.instance;
+    // 本来就没登录（云盘取流允许匿名）时不该弹「重新登录」。
+    if (auth.hasToken && auth.userId.isNotEmpty) {
+      sessionExpiryBus.report(MusicPlatform.kugou, text);
+    }
+    return SessionExpired(text);
   }
 
   List<dynamic> _pickList(Map<String, dynamic> data) {

@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:overtone/core/api/mappers.dart';
 import 'package:overtone/core/models/cloud_models.dart';
+import 'package:overtone/core/session/session_expiry_bus.dart';
+import 'package:overtone/core/source/music_platform.dart';
 import 'package:overtone/core/source/music_source.dart';
 import 'package:overtone/data/repositories/cloud_repository.dart';
 import 'package:overtone/features/auth/auth_token_holder.dart';
@@ -43,6 +45,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    sessionExpiryBus.resetForTest();
     AuthTokenHolder.instance.clearDevice();
     AuthTokenHolder.instance.setSession(
       token: 'tok',
@@ -53,7 +56,10 @@ void main() {
     );
   });
 
-  tearDown(AuthTokenHolder.instance.clearDevice);
+  tearDown(() {
+    AuthTokenHolder.instance.clearDevice();
+    sessionExpiryBus.resetForTest();
+  });
 
   group('mapCloudTrack', () {
     test('maps kv_id / hash / capacity fields with multi-key fallback', () {
@@ -313,6 +319,36 @@ void main() {
         repo.deleteCloudTracks([const CloudDeleteTarget(hash: 'abc')]),
         throwsA(isA<NotFound>()),
       );
+    });
+
+    test('fetchCloudDiskPage 20017 → SessionExpired + 全局过期上报', () async {
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeDioAdapter((options) async {
+        // 实测：token 不被服务端认时 status!=1、msg 为空，只给 error_code。
+        return _jsonBytes({'status': 2, 'error_code': 20017, 'data': []});
+      });
+
+      final reports = <SessionExpiredNotice>[];
+      final sub = sessionExpiryBus.stream.listen(reports.add);
+      addTearDown(sub.cancel);
+
+      final repo = CloudRepository(dio: dio);
+      await expectLater(
+        repo.fetchCloudDiskPage(),
+        throwsA(
+          isA<SessionExpired>()
+              // 既有 `is LoginRequired` 消费点（云盘页 / 评论区）仍能兜住。
+              .having((e) => e, 'is LoginRequired', isA<LoginRequired>())
+              .having((e) => e.message, 'message', contains('20017')),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(reports, hasLength(1));
+      expect(reports.single.platform, MusicPlatform.kugou);
+      // 文案不再是一行裸错误码，而是可直接照做的提示。
+      expect(repo.lastError, isNot(contains('获取云盘列表失败')));
+      expect(repo.lastError, contains('请退出后重新登录'));
     });
   });
 }

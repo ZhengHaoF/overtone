@@ -1,5 +1,16 @@
 {
   "@@locale": "zh",
+  "buGanXingQu": "不感兴趣",
+  "yiBiaoJiWeiBuGanXingQu": "已标记为不感兴趣",
+  "xiangSiGeQu": "相似歌曲",
+  "xiangSiGeShou": "相似歌手",
+  "xinDongMoShi": "心动模式",
+  "xinDongMoShiYiKaiQi": "心动模式已开启",
+  "geQuYiXiaJiaHuoWuBanQuan": "已下架或无版权",
+  "saoMaDengLu": "扫码登录",
+  "shouJiHaoDengLu": "手机号登录",
+  "faSongYanZhengMa": "发送验证码",
+  "yanZhengMaYiFaSong": "验证码已发送",
   "fanYin": "泛音",
   "i3SpiWeiFanHuiBuvidXiLieZiDuan": "I3 spi: 未返回 buvid 系列字段",
   "i1NavXiangYingBuShiJsonDuiXiang": "I1 nav: 响应不是 JSON 对象",
@@ -1181,5 +1192,8 @@
   "beiSuWithLabel": "倍速 · {p1}",
   "wuFaDaKaiShiPinDiZhi": "无法打开视频地址",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "弹幕加载失败，请关闭后重开",
-  "huanYuan": "还原"
+  "huanYuan": "还原",
+  "dengLuYiGuoQi": "登录已过期",
+  "dengLuYiGuoQiZhengWen": "{p1} 的登录状态已失效，需要重新登录才能继续同步云端歌单和「我喜欢」。",
+  "chongXinDengLu": "重新登录"
 }

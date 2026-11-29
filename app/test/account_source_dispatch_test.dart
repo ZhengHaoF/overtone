@@ -111,6 +111,23 @@ class FakeNeteaseAccountSource implements NeteaseAccountSource {
     return level;
   }
 
+  @override
+  Future<void> sendSmsCode(String phone, {int countryCode = 86}) async {
+    calls++;
+    _throwIfNeeded();
+  }
+
+  @override
+  Future<bool> loginWithSms(
+    String phone,
+    String code, {
+    int countryCode = 86,
+  }) async {
+    calls++;
+    _throwIfNeeded();
+    return true;
+  }
+
   void _throwIfNeeded() {
     final e = error;
     if (e != null) throw e;

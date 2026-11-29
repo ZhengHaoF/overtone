@@ -1,0 +1,422 @@
+{
+  "code": 200,
+  "message": "SUCCESS",
+  "data": [
+    {
+      "id": 1294924099,
+      "alg": "Alg_AI_One_401723020:1294924099_RH",
+      "recommended": false,
+      "songInfo": {
+        "no": 40,
+        "copyright": 0,
+        "rt": null,
+        "fee": 8,
+        "rurl": null,
+        "privilege": {
+          "id": 1294924099,
+          "fee": 8,
+          "payed": 0,
+          "st": 0,
+          "pl": 320000,
+          "dl": 0,
+          "sp": 7,
+          "cp": 1,
+          "subp": 1,
+          "cs": false,
+          "maxbr": 999000,
+          "fl": 320000,
+          "toast": false,
+          "flag": 3637508,
+          "preSell": false,
+          "playMaxbr": 999000,
+          "downloadMaxbr": 999000,
+          "maxBrLevel": "vivid",
+          "playMaxBrLevel": "vivid",
+          "downloadMaxBrLevel": "vivid",
+          "plLevel": "exhigh",
+          "dlLevel": "none",
+          "flLevel": "exhigh",
+          "rscl": null,
+          "freeTrialPrivilege": {
+            "resConsumable": false,
+            "userConsumable": false,
+            "listenType": 0,
+            "cannotListenReason": 1,
+            "playReason": null,
+            "freeLimitTagType": null
+          },
+          "rightSource": 0,
+          "chargeInfoList": [
+            {
+              "rate": 128000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 0
+            },
+            {
+              "rate": 192000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 0
+            },
+            {
+              "rate": 320000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 0
+            },
+            {
+              "rate": 999000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 1
+            }
+          ],
+          "code": 0,
+          "message": null,
+          "plLevels": null,
+          "dlLevels": null,
+          "ignoreCache": null,
+          "bd": null
+        },
+        "mst": 9,
+        "pst": 0,
+        "pop": 100.0,
+        "dt": 213307,
+        "rtype": 0,
+        "s_id": 0,
+        "rtUrls": [],
+        "id": 1294924099,
+        "st": 0,
+        "a": null,
+        "cd": "01",
+        "publishTime": 1532016000007,
+        "cf": "",
+        "h": {
+          "br": 320000,
+          "fid": 0,
+          "size": 8534770,
+          "vd": -59729.0,
+          "sr": 44100
+        },
+        "mv": 0,
+        "al": {
+          "picUrl": "http://p4.music.126.net/HC294dHAl7Z46L-6inUk8Q==/109951163416425385.jpg",
+          "name": "格格精选集",
+          "tns": [],
+          "pic_str": "109951163416425385",
+          "id": 71851872,
+          "pic": 109951163416425385
+        },
+        "l": {
+          "br": 128000,
+          "fid": 0,
+          "size": 3413934,
+          "vd": -55558.0,
+          "sr": 44100
+        },
+        "cp": 1371825,
+        "m": {
+          "br": 192000,
+          "fid": 0,
+          "size": 5120880,
+          "vd": -57204.0,
+          "sr": 44100
+        },
+        "djId": 0,
+        "alia": [],
+        "crbt": null,
+        "rtUrl": null,
+        "ar": [
+          {
+            "name": "格格",
+            "tns": [],
+            "alias": [],
+            "id": 7834
+          }
+        ],
+        "ftype": 0,
+        "t": 0,
+        "v": 53,
+        "name": "火苗"
+      }
+    },
+    {
+      "id": 3375310756,
+      "alg": "Alg_AI_One_401723020:-1alg-music-rec-unite-smart-uniclimber",
+      "recommended": true,
+      "songInfo": {
+        "no": 1,
+        "copyright": 1,
+        "rt": "",
+        "fee": 1,
+        "rurl": null,
+        "privilege": {
+          "id": 3375310756,
+          "fee": 1,
+          "payed": 0,
+          "st": 0,
+          "pl": 0,
+          "dl": 0,
+          "sp": 7,
+          "cp": 1,
+          "subp": 1,
+          "cs": false,
+          "maxbr": 999000,
+          "fl": 0,
+          "toast": false,
+          "flag": 3638276,
+          "preSell": false,
+          "playMaxbr": 999000,
+          "downloadMaxbr": 999000,
+          "maxBrLevel": "vivid",
+          "playMaxBrLevel": "vivid",
+          "downloadMaxBrLevel": "vivid",
+          "plLevel": "none",
+          "dlLevel": "none",
+          "flLevel": "none",
+          "rscl": null,
+          "freeTrialPrivilege": {
+            "resConsumable": true,
+            "userConsumable": true,
+            "listenType": 3,
+            "cannotListenReason": 0,
+            "playReason": null,
+            "freeLimitTagType": null
+          },
+          "rightSource": 0,
+          "chargeInfoList": [
+            {
+              "rate": 128000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 1
+            },
+            {
+              "rate": 192000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 1
+            },
+            {
+              "rate": 320000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 1
+            },
+            {
+              "rate": 999000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 1
+            }
+          ],
+          "code": 0,
+          "message": null,
+          "plLevels": null,
+          "dlLevels": null,
+          "ignoreCache": null,
+          "bd": null
+        },
+        "mst": 9,
+        "pst": 0,
+        "pop": 100.0,
+        "dt": 193560,
+        "rtype": 0,
+        "s_id": 0,
+        "rtUrls": [],
+        "id": 3375310756,
+        "st": 0,
+        "a": null,
+        "cd": "01",
+        "publishTime": 1778601600000,
+        "cf": "",
+        "h": {
+          "br": 320000,
+          "fid": 0,
+          "size": 7744827,
+          "vd": -53104.0,
+          "sr": 44100
+        },
+        "mv": 0,
+        "al": {
+          "picUrl": "http://p4.music.126.net/tQDZcApRHm5-yoh96mI_Xw==/109951173132712226.jpg",
+          "name": "JUNK AND PONG",
+          "tns": [],
+          "pic_str": "109951173132712226",
+          "id": 373218490,
+          "pic": 109951173132712226
+        },
+        "l": {
+          "br": 128000,
+          "fid": 0,
+          "size": 3097957,
+          "vd": -48901.0,
+          "sr": 44100
+        },
+        "cp": 2706476,
+        "m": {
+          "br": 192000,
+          "fid": 0,
+          "size": 4646914,
+          "vd": -50520.0,
+          "sr": 44100
+        },
+        "djId": 0,
+        "alia": [],
+        "crbt": null,
+        "rtUrl": null,
+        "ar": [
+          {
+            "name": "asmi",
+            "tns": [],
+            "alias": [],
+            "id": 34964407
+          }
+        ],
+        "ftype": 0,
+        "t": 0,
+        "v": 40,
+        "name": "JUNK AND PONG"
+      }
+    },
+    {
+      "id": 5264856,
+      "alg": "Alg_AI_One_401723020:5264856_RH",
+      "recommended": false,
+      "songInfo": {
+        "no": 5,
+        "copyright": 1,
+        "rt": "",
+        "fee": 0,
+        "rurl": null,
+        "privilege": {
+          "id": 5264856,
+          "fee": 0,
+          "payed": 0,
+          "st": 0,
+          "pl": 320000,
+          "dl": 999000,
+          "sp": 7,
+          "cp": 1,
+          "subp": 1,
+          "cs": false,
+          "maxbr": 999000,
+          "fl": 320000,
+          "toast": false,
+          "flag": 3637504,
+          "preSell": false,
+          "playMaxbr": 999000,
+          "downloadMaxbr": 999000,
+          "maxBrLevel": "vivid",
+          "playMaxBrLevel": "vivid",
+          "downloadMaxBrLevel": "vivid",
+          "plLevel": "exhigh",
+          "dlLevel": "lossless",
+          "flLevel": "exhigh",
+          "rscl": null,
+          "freeTrialPrivilege": {
+            "resConsumable": false,
+            "userConsumable": false,
+            "listenType": 0,
+            "cannotListenReason": 1,
+            "playReason": null,
+            "freeLimitTagType": null
+          },
+          "rightSource": 0,
+          "chargeInfoList": [
+            {
+              "rate": 128000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 0
+            },
+            {
+              "rate": 192000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 0
+            },
+            {
+              "rate": 320000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 0
+            },
+            {
+              "rate": 999000,
+              "chargeUrl": null,
+              "chargeMessage": null,
+              "chargeType": 1
+            }
+          ],
+          "code": 0,
+          "message": null,
+          "plLevels": null,
+          "dlLevels": null,
+          "ignoreCache": null,
+          "bd": null
+        },
+        "mst": 9,
+        "pst": 0,
+        "pop": 90.0,
+        "dt": 313786,
+        "rtype": 0,
+        "s_id": 0,
+        "rtUrls": [],
+        "id": 5264856,
+        "st": 0,
+        "a": null,
+        "cd": "1",
+        "publishTime": 1104508800007,
+        "cf": "",
+        "h": {
+          "br": 320000,
+          "fid": 0,
+          "size": 12554493,
+          "vd": -21747.0,
+          "sr": 44100
+        },
+        "mv": 0,
+        "al": {
+          "picUrl": "http://p3.music.126.net/Meqb0DWlDlEJGDpknm_wsA==/902699046404401.jpg",
+          "name": "惠威试音碟人声",
+          "tns": [],
+          "id": 512636,
+          "pic": 902699046404401
+        },
+        "l": {
+          "br": 128000,
+          "fid": 0,
+          "size": 5021823,
+          "vd": -17342.0,
+          "sr": 44100
+        },
+        "cp": 5003,
+        "m": {
+          "br": 192000,
+          "fid": 0,
+          "size": 7532713,
+          "vd": -19116.0,
+          "sr": 44100
+        },
+        "djId": 0,
+        "alia": [],
+        "crbt": null,
+        "rtUrl": null,
+        "ar": [
+          {
+            "name": "玉置浩二",
+            "tns": [],
+            "alias": [],
+            "id": 15558
+          }
+        ],
+        "ftype": 0,
+        "t": 0,
+        "v": 856,
+        "name": "夜色"
+      }
+    }
+  ]
+}

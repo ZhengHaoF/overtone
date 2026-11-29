@@ -26,6 +26,16 @@ class LoginRequired extends SourceFailure {
   LoginRequired([String? message]) : super(message ?? l10n.xuYaoDengLu);
 }
 
+/// 本地仍有登录态，但服务端判定会话已失效。
+///
+/// 与 [LoginRequired] 的「本来就没登录」区分：UI 对这种情况要弹「重新登录」
+/// 确认，而不是普通登录引导。继承 [LoginRequired]，既有 `is LoginRequired`
+/// 的消费点（评论 / 云盘 / 播放）无需改动。
+class SessionExpired extends LoginRequired {
+  SessionExpired([String? message])
+    : super(message ?? l10n.dengLuZhuangTaiYiShiXiaoQingChongXinDengLu);
+}
+
 /// 无版权 / VIP 墙 / fee，或明确不可播。
 class NoPermission extends SourceFailure {
   NoPermission([String? message]) : super(message ?? l10n.meiYouBoFangQuanXian);

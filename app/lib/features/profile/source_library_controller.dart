@@ -18,6 +18,7 @@ import 'package:overtone/l10n/l10n.dart';
 class SourceLibraryState {
   const SourceLibraryState({
     this.likedTracks = const [],
+    this.likedUnavailable = const [],
     this.createdPlaylists = const [],
     this.collectedPlaylists = const [],
     this.favoritedAlbums = const [],
@@ -30,6 +31,9 @@ class SourceLibraryState {
   });
 
   final List<Track> likedTracks;
+
+  /// 云端「我喜欢」里取不到详情的条目（下架/无版权），UI 出灰行 + 原因。
+  final List<UnavailableLikedTrack> likedUnavailable;
   final List<PlaylistBrief> createdPlaylists;
   final List<PlaylistBrief> collectedPlaylists;
   final List<AlbumBrief> favoritedAlbums;
@@ -48,6 +52,7 @@ class SourceLibraryState {
 
   SourceLibraryState copyWith({
     List<Track>? likedTracks,
+    List<UnavailableLikedTrack>? likedUnavailable,
     List<PlaylistBrief>? createdPlaylists,
     List<PlaylistBrief>? collectedPlaylists,
     List<AlbumBrief>? favoritedAlbums,
@@ -60,6 +65,7 @@ class SourceLibraryState {
   }) {
     return SourceLibraryState(
       likedTracks: likedTracks ?? this.likedTracks,
+      likedUnavailable: likedUnavailable ?? this.likedUnavailable,
       createdPlaylists: createdPlaylists ?? this.createdPlaylists,
       collectedPlaylists: collectedPlaylists ?? this.collectedPlaylists,
       favoritedAlbums: favoritedAlbums ?? this.favoritedAlbums,
@@ -142,10 +148,11 @@ class SourceLibraryNotifier
     }
     state = state.copyWith(loadingLiked: true, likedError: '');
     try {
-      final tracks = await src.likedTracks();
+      final result = await src.likedTracks();
       state = state.copyWith(
         loadingLiked: false,
-        likedTracks: tracks,
+        likedTracks: result.tracks,
+        likedUnavailable: result.unavailable,
         likedError: '',
       );
     } catch (e) {
@@ -206,6 +213,7 @@ final mergedSourceLibraryProvider =
 
   return SourceLibraryState(
     likedTracks: [for (final p in parts) ...p.likedTracks],
+    likedUnavailable: [for (final p in parts) ...p.likedUnavailable],
     createdPlaylists: [for (final p in parts) ...p.createdPlaylists],
     collectedPlaylists: [for (final p in parts) ...p.collectedPlaylists],
     favoritedAlbums: [for (final p in parts) ...p.favoritedAlbums],

@@ -35,6 +35,12 @@ const kFmSeedBatch = 10;
 /// 单次取数的循环上限：网易一次 1 首时最多再补 9 次，避免接口抖动打爆请求。
 const kFmSeedBatchMaxCalls = 10;
 
+/// 发现页电台舞台的后台预览批量。
+///
+/// 与开台批量（[kFmSeedBatch]）解耦：开台只报语义、不多打请求；
+/// 预览则要填满 hero 一排真实封面（酷狗一批 5 首不够，网易一次 1 首）。
+const kFmPreviewBatch = 10;
+
 /// 一次私人 FM 会话的全部状态。
 ///
 /// 会话期间**播放器队列就是 FM 池**（单一事实来源）：
@@ -544,7 +550,10 @@ class FmController extends Notifier<FmSession> {
     try {
       await ref.read(authControllerProvider.notifier).ensureReady();
     } catch (_) {}
-    final tracks = await _collect(fresh: true);
+    final tracks = await _collect(
+      fresh: true,
+      batchTarget: kFmPreviewBatch,
+    );
     // 取数期间用户已开台/切走：预览作废，会话态以开台为准。
     if (state.active || state.loading) return;
     state = state.copyWith(
@@ -772,7 +781,10 @@ class FmController extends Notifier<FmSession> {
   /// 取数一律经 `registry.capability<PersonalFmSource>(会话源)`；只有带档位
   /// 语义的源（酷狗，实现 [HeartRadioSource]）在失败时回落本地关键词池 ——
   /// 网易私人 FM 是登录后的个性化流，用公开搜索冒充会误导用户。
-  Future<List<Track>> _collect({required bool fresh}) async {
+  Future<List<Track>> _collect({
+    required bool fresh,
+    int? batchTarget,
+  }) async {
     final registry = musicSourceRegistry;
     final platform = _sessionSource;
     final fm = (registry == null || platform == null)
@@ -809,10 +821,14 @@ class FmController extends Notifier<FmSession> {
       // 酷狗一次给一整批，循环不会进入；同一批重复返回时按身份键去重后退出，
       // 避免把重复曲目整批塞进队列。
       var calls = 1;
+      // 预览态（未起播）active=false，原先会第一轮就退出、只拿到源的首批；
+      // 显式传 [batchTarget] 时允许在非 active 下继续补，用于发现页 hero 填满封面。
+      final target = batchTarget ?? kFmSeedBatch;
+      final allowWhenInactive = batchTarget != null;
       while (tracks.isNotEmpty &&
-          tracks.length < kFmSeedBatch &&
-          calls < kFmSeedBatchMaxCalls &&
-          state.active &&
+          tracks.length < target &&
+          calls < (allowWhenInactive ? target : kFmSeedBatchMaxCalls) &&
+          (state.active || allowWhenInactive) &&
           state.source == platform) {
         final more = await fm.nextFmTracks(unplayed: 0, fresh: false);
         if (more.isEmpty) break;

@@ -12,6 +12,13 @@ abstract final class NeteaseEndpoints {
   static const interfaceHost = 'https://interface.music.163.com';
   static const interface3Host = 'https://interface3.music.163.com';
 
+  /// 听歌打卡专用域名（api-enhanced `APP_CONF.clDomian`）。
+  static const clientLogHost = 'https://clientlog.music.163.com';
+
+  /// 安卓客户端 UA（api-enhanced `userAgentMap.api.android`，xeapi 必需）。
+  static const androidAppUa =
+      'NeteaseMusic/9.5.61.260802021928(9005061);Dalvik/2.1.0 (Linux; U; Android 12; HBN-AL00 Build/cd737a2.0)';
+
   /// 一期：搜索/播放/歌词/单曲详情
   ///
   /// 注意：`cloudsearch/get/web` 实测可能回 `50000005`；**可用**旧口
@@ -163,6 +170,58 @@ abstract final class NeteaseEndpoints {
 
   /// NOS 上传节点发现（LBS）：`GET {cloudNosLbs}{bucket}` → `upload[0]`。
   static const cloudNosLbs = 'https://wanproxy.127.net/lbs?version=1.0&bucketname=';
+
+  // ── xeapi 族（api-enhanced `module/*.js`，crypto: 'xeapi'） ──
+
+  /// 公钥握手（`module/register_xeapikey.js`，明文表单打 `interface` 域）。
+  static const xeapiSkGet = '/api/bsr/sk/get';
+
+  /// 游客 cookie（`module/register_anonimous.js`）。
+  static const registerAnonymous = '/api/register/anonimous';
+
+  /// 日推「不感兴趣」（`module/recommend_songs_dislike.js`）。
+  static const recommendDislike = '/api/v2/discovery/recommend/dislike';
+
+  /// 不喜欢列表（`module/dislike_list.js`）。
+  static const dislikeList = '/api/music/dislike/get';
+
+  // ── 登录续期（明文，`module/login_refresh.js`） ──
+  static const loginRefresh = '/api/login/token/refresh';
+
+  /// 听歌打卡 / 播放上报（`module/scrobble.js` 打 `/api/feedback/weblog`，eapi）。
+  static const weblog = '/api/feedback/weblog';
+
+  // ── 相似推荐（weapi，`module/simi_*.js`） ──
+  static const simiSong = '/api/v1/discovery/simiSong';
+  static const simiArtist = '/api/discovery/simiArtist';
+  static const simiPlaylist = '/api/discovery/simiPlaylist';
+  static const simiMv = '/api/discovery/simiMV';
+  static const simiUser = '/api/discovery/simiUser';
+
+  /// 心动模式（`module/playmode_intelligence_list.js`，明文）。
+  static const playmodeIntelligence = '/api/playmode/intelligence/list';
+
+  // ── 收藏 / 关注写侧（`module/playlist_subscribe.js` 等） ──
+  /// 歌单订阅是 **eapi**（`module/playlist_subscribe.js` 的 `crypto: 'eapi'`）。
+  static const playlistSubscribeEapi = '/api/playlist/subscribe';
+  static const playlistUnsubscribeEapi = '/api/playlist/unsubscribe';
+  static const albumSubscribe = '/api/album/sub';
+  static const albumUnsubscribe = '/api/album/unsub';
+  static const artistSubscribe = '/api/artist/sub';
+  static const artistUnsubscribe = '/api/artist/unsub';
+  static const userFollow = '/api/user/follow/';
+  static const userUnfollow = '/api/user/unfollow/';
+  static const mvSubscribe = '/api/mv/sub';
+  static const mvUnsubscribe = '/api/mv/unsub';
+
+  // ── 歌曲详情增强（明文） ──
+  static const songCreators = '/api/song/creators';
+  static const songMusicDetail = '/api/song/music/detail/get';
+  static const songChorus = '/api/song/chorus';
+  static const songRedCount = '/api/song/red/count';
+  static const songDynamicCover = '/api/songplay/dynamic-cover';
+  static const songWikiInfo = '/api/link/page/parent/relation/construct/info';
+  static const songWikiSummary = '/api/song/play/about/block/page';
 
   static String weapiUrl(String path, {String host = mainHost}) {
     final p = path.startsWith('/') ? path : '/$path';

@@ -10,6 +10,7 @@ import '../../../core/models/mv_models.dart';
 import '../../../core/models/search_result.dart';
 import '../../../core/models/style_recommend.dart';
 import '../../../core/models/track.dart';
+import '../../../core/session/session_expiry_bus.dart';
 import '../../../core/source/capabilities.dart';
 import '../../../core/source/music_platform.dart';
 import '../../../core/source/music_source.dart';
@@ -320,7 +321,7 @@ class KugouSource
       qualityCandidates: candidates,
     );
     if (resolved == null) {
-      throw mapKugouFailure(_play.lastError);
+      _fail(_play.lastError);
     }
     return PlayUrlResult(
       url: resolved.url,
@@ -1145,7 +1146,7 @@ class KugouSource
         mixSongId: t.mixSongId.isNotEmpty ? t.mixSongId : t.id,
       );
       if (!result.ok) {
-        throw mapKugouFailure(result.error);
+        _fail(result.error);
       }
     }
   }
@@ -1168,7 +1169,7 @@ class KugouSource
       fileIds: fileIds,
     );
     if (!result.ok) {
-      throw mapKugouFailure(result.error);
+      _fail(result.error);
     }
   }
 
@@ -1189,7 +1190,7 @@ class KugouSource
       token: session.token,
     );
     if (res.error.isNotEmpty) {
-      throw mapKugouFailure(res.error);
+      _fail(res.error);
     }
     final follow = await _users.fetchUserFollow(
       userId: session.userId,
@@ -1205,7 +1206,7 @@ class KugouSource
 
   /// 云端「我喜欢」：定位默认喜欢单后分页拉全量（单页上限约 300）。
   @override
-  Future<List<Track>> likedTracks() async {
+  Future<LikedTracksResult> likedTracks() async {
     final session = kugouSession;
     if (!session.hasToken) {
       throw  LoginRequired(l10n.kuGouWeiDengLuWuFaDuQuWoXiHuan);
@@ -1233,7 +1234,7 @@ class KugouSource
         pageSize: pageSize,
       );
       if (res.error.isNotEmpty) {
-        if (all.isEmpty) throw mapKugouFailure(res.error);
+        if (all.isEmpty) _fail(res.error);
         break;
       }
       all.addAll(res.tracks);
@@ -1245,7 +1246,7 @@ class KugouSource
       }
       pageNo++;
     }
-    return all;
+    return LikedTracksResult(tracks: all);
   }
 
   /// 红心写口：写进云端默认喜欢单（fileid = mixSongId）。
@@ -1271,16 +1272,32 @@ class KugouSource
       await removePlaylistTracks(playlistId: listId, tracks: [track]);
     }
   }
+
+  /// 仓库层错误文案 → [SourceFailure]；「已登录但服务端说失效」时同时上报
+  /// 全局过期事件，由根组件弹「重新登录」。
+  Never _fail(String message) {
+    final failure = mapKugouFailure(message);
+    if (failure is SessionExpired) {
+      sessionExpiryBus.report(MusicPlatform.kugou, failure.message);
+    }
+    throw failure;
+  }
 }
 
 /// 酷狗业务失败文案 → [SourceFailure]（无结构化码时按文案启发式）。
 SourceFailure mapKugouFailure(String message) {
   final msg = message.trim();
   if (msg.isEmpty) return  UpstreamChanged(l10n.wuFaHuoQuBoFangDiZhi);
-  if (msg.contains('20028') ||
+  // 20017 云端歌单鉴权失败 / 20018 登录态无效 / 20028 SSA 风控：
+  // 本地 token 还在，但服务端已经不认，需要走「重新登录」确认。
+  if (msg.contains('20017') ||
+      msg.contains('20018') ||
+      msg.contains('20028') ||
       msg.contains('安全验证') ||
-      msg.contains('SSA') ||
-      msg.contains('未登录')) {
+      msg.contains('SSA')) {
+    return SessionExpired(msg);
+  }
+  if (msg.contains('未登录')) {
     return LoginRequired(msg);
   }
   if (msg.contains('20006') ||

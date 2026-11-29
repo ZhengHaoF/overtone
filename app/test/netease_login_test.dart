@@ -45,14 +45,14 @@ void main() {
       );
     });
 
-    test('二维码内容是 scanlogin URL，不是裸 unikey', () {
-      final url = NeteaseClient.buildScanLoginUrl('KEY', 'CHAIN');
-      expect(url, startsWith('https://music.163.com/st/platform/scanlogin?'));
+    test('二维码内容是 /login?codekey=（恢复 09-24 实测过 803 的形态）', () {
+      final url = NeteaseClient.buildScanLoginUrl('KEY');
+      expect(url, startsWith('https://music.163.com/login?'));
       expect(url, contains('codekey=KEY'));
-      expect(url, contains('chainId=CHAIN'));
-      expect(url, contains('hdw_device=web'));
-      expect(url, contains('hdw_appid=web'));
-      expect(url, contains('hitExp=1'));
+      // 带 chainId 的 scanlogin 会把扫码绑定到某个 web 会话，服务端随后要求
+      // 设备指纹（桌面端无法满足）→ 不再使用。
+      expect(url, isNot(contains('chainId')));
+      expect(url, isNot(contains('scanlogin')));
     });
 
     test('mergeQrCredentialCookies 用 refresh token 顶替 MUSIC_U', () {

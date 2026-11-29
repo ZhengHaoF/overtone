@@ -18,11 +18,11 @@ class FakeUserLibrarySource implements UserLibrarySource {
   int calls = 0;
 
   @override
-  Future<List<Track>> likedTracks() async {
+  Future<LikedTracksResult> likedTracks() async {
     calls++;
     final e = error;
     if (e != null) throw e;
-    return tracks;
+    return LikedTracksResult(tracks: tracks);
   }
 }
 

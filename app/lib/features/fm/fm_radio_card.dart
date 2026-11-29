@@ -930,8 +930,20 @@ class _FmVinylCarouselState extends State<FmVinylCarousel> {
     widget.onPlayIndex(index);
   }
 
-  Widget _buildDisc(int index) {
-    final isCurrent = index == _clampedCurrent && widget.tracks.isNotEmpty;
+  /// 空盘：盘数不足一屏时补在队尾，纯装饰、不可点。
+  Widget _buildGhost() {
+    return _Vinyl(
+      coverUrl: '',
+      size: widget.discSize,
+      accent: Colors.transparent,
+      theme: widget.theme,
+      onTap: () {},
+      isCurrent: false,
+      ghost: true,
+    );
+  }
+
+  Widget _buildDisc(int index) {    final isCurrent = index == _clampedCurrent && widget.tracks.isNotEmpty;
     final track = widget.tracks.isEmpty ? null : widget.tracks[index];
     final coverUrl = track?.coverUrl ?? widget.fallbackCoverUrl;
     final disc = _Vinyl(
@@ -972,6 +984,10 @@ class _FmVinylCarouselState extends State<FmVinylCarousel> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final viewportW = constraints.maxWidth;
+          // 盘数不足一屏时用「空盘 ghost」补齐：否则宽窗口下 hero 右侧会空出
+          // 一大块（2576 宽实测空出约 1/4 宽），与排行榜卡已随窗口放大的比例脱节。
+          final visibleSlots = math.max(1, (viewportW / pitch).ceil());
+          final slots = math.max(widget.tracks.length, visibleSlots);
           // 尾垫让最后一盘也能滑到左缘吸附位：maxScroll = (n-1)*pitch。
           final trailing = math.max(0.0, viewportW - pitch);
           // 不接管滚轮：盘阵嵌在竖向页面里，raw 接管绕过 PointerSignalResolver，
@@ -996,7 +1012,7 @@ class _FmVinylCarouselState extends State<FmVinylCarousel> {
                     clipBehavior: Clip.none,
                     scrollCacheExtent: const ScrollCacheExtent.pixels(0),
                     padding: EdgeInsets.only(right: trailing),
-                    itemCount: widget.tracks.length,
+                    itemCount: slots,
                     itemExtent: pitch,
                     itemBuilder: (context, index) {
                       return SizedBox(
@@ -1004,7 +1020,9 @@ class _FmVinylCarouselState extends State<FmVinylCarousel> {
                         height: widget.height,
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: _buildDisc(index),
+                          child: index < widget.tracks.length
+                              ? _buildDisc(index)
+                              : _buildGhost(),
                         ),
                       );
                     },

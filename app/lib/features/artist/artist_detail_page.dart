@@ -22,6 +22,7 @@ import '../../core/theme/hero_tags.dart';
 import '../../core/theme/overtone_theme.dart';
 import '../../shared/widgets/overtone_h_scroll.dart';
 import '../../shared/widgets/smooth_scroll.dart';
+import '../../shared/widgets/subscribe_button.dart';
 import 'package:overtone/l10n/l10n.dart';
 
 class ArtistDetailPage extends ConsumerStatefulWidget {
@@ -432,6 +433,13 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
               ),
             ),
           ),
+          if (int.tryParse(widget.id) != null)
+            SliverToBoxAdapter(
+              child: SimilarArtistsStrip(
+                platform: widget.platform,
+                artistId: int.tryParse(widget.id) ?? 0,
+              ),
+            ),
           if (artist != null && artist.intro.isNotEmpty)
             SliverToBoxAdapter(
               child: _IntroSection(

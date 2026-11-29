@@ -1,5 +1,16 @@
 {
   "@@locale": "ko",
+  "buGanXingQu": "관심 없음",
+  "yiBiaoJiWeiBuGanXingQu": "관심 없음으로 표시했습니다",
+  "xiangSiGeQu": "비슷한 곡",
+  "xiangSiGeShou": "비슷한 아티스트",
+  "xinDongMoShi": "하트비트 모드",
+  "xinDongMoShiYiKaiQi": "하트비트 모드 켜짐",
+  "geQuYiXiaJiaHuoWuBanQuan": "제공 중지 또는 권리 제한",
+  "saoMaDengLu": "스캔 로그인",
+  "shouJiHaoDengLu": "휴대폰 번호 로그인",
+  "faSongYanZhengMa": "인증번호 전송",
+  "yanZhengMaYiFaSong": "인증번호를 보냈습니다",
   "sheZhi": "설정",
   "boFang": "재생",
   "fanYin": "泛音",
@@ -1181,5 +1192,8 @@
   "beiSuWithLabel": "배속 · {p1}",
   "wuFaDaKaiShiPinDiZhi": "동영상 주소를 열 수 없습니다",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "탄막을 불러오지 못했습니다. 닫았다가 다시 열어 주세요",
-  "huanYuan": "복원"
+  "huanYuan": "복원",
+  "dengLuYiGuoQi": "로그인 만료",
+  "dengLuYiGuoQiZhengWen": "{p1}의 로그인 상태가 만료되었습니다. 클라우드 재생목록과 좋아하는 곡을 계속 동기화하려면 다시 로그인하세요.",
+  "chongXinDengLu": "다시 로그인"
 }

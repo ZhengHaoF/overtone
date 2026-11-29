@@ -13,24 +13,30 @@ import 'package:overtone/l10n/l10n.dart';
 class NeteaseLikesState {
   const NeteaseLikesState({
     this.tracks = const [],
+    this.unavailable = const [],
     this.loading = false,
     this.loaded = false,
     this.error = '',
   });
 
   final List<Track> tracks;
+
+  /// 歌单里有、详情取不到的条目（灰行 + 原因）。
+  final List<UnavailableLikedTrack> unavailable;
   final bool loading;
   final bool loaded;
   final String error;
 
   NeteaseLikesState copyWith({
     List<Track>? tracks,
+    List<UnavailableLikedTrack>? unavailable,
     bool? loading,
     bool? loaded,
     String? error,
   }) {
     return NeteaseLikesState(
       tracks: tracks ?? this.tracks,
+      unavailable: unavailable ?? this.unavailable,
       loading: loading ?? this.loading,
       loaded: loaded ?? this.loaded,
       error: error ?? this.error,
@@ -65,8 +71,14 @@ class NeteaseLikesNotifier extends Notifier<NeteaseLikesState> {
     }
     state = state.copyWith(loading: true, error: '');
     try {
-      final tracks = await ref.read(neteaseLikesSourceProvider).likedTracks();
-      state = NeteaseLikesState(tracks: tracks, loaded: true);
+      final result = await ref
+          .read(neteaseLikesSourceProvider)
+          .likedTracks();
+      state = NeteaseLikesState(
+        tracks: result.tracks,
+        unavailable: result.unavailable,
+        loaded: true,
+      );
     } catch (e) {
       state = NeteaseLikesState(loaded: true, error: _msg(e));
     }

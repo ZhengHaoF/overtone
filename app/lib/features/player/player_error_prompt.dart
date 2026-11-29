@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/app_navigator.dart';
 import '../profile/source_account.dart';
+import '../profile/source_library_controller.dart';
 import 'player_controller.dart';
 import 'package:overtone/l10n/l10n.dart';
 
@@ -34,6 +35,10 @@ class PlayerErrorPrompt extends ConsumerWidget {
       final platform = next.current?.platform;
       final messenger = overtoneScaffoldMessengerKey.currentState;
       if (platform == null || messenger == null) return;
+
+      // 本地已登录却报「需要登录」= 会话过期：由根级 SessionExpiryGate 弹
+      // 「重新登录 / 取消」的确认框，这里不再叠一条 SnackBar。
+      if (isSourceLoggedIn(platform)) return;
 
       final loginRoute = loginRouteFor(platform);
       final alreadyOnLogin =

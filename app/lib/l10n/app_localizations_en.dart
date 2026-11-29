@@ -9,6 +9,40 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get buGanXingQu => 'Not interested';
+
+  @override
+  String get yiBiaoJiWeiBuGanXingQu => 'Marked as not interested';
+
+  @override
+  String get xiangSiGeQu => 'Similar songs';
+
+  @override
+  String get xiangSiGeShou => 'Similar artists';
+
+  @override
+  String get xinDongMoShi => 'Heartbeat mode';
+
+  @override
+  String get xinDongMoShiYiKaiQi => 'Heartbeat mode is on';
+
+  @override
+  String get geQuYiXiaJiaHuoWuBanQuan =>
+      'Unavailable (removed or region-locked)';
+
+  @override
+  String get saoMaDengLu => 'Scan to sign in';
+
+  @override
+  String get shouJiHaoDengLu => 'Phone sign-in';
+
+  @override
+  String get faSongYanZhengMa => 'Send code';
+
+  @override
+  String get yanZhengMaYiFaSong => 'Code sent';
+
+  @override
   String get fanYin => '泛音';
 
   @override
@@ -4136,4 +4170,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get huanYuan => 'Restore';
+
+  @override
+  String get dengLuYiGuoQi => 'Sign-in expired';
+
+  @override
+  String dengLuYiGuoQiZhengWen(Object p1) {
+    return '$p1 is no longer signed in. Sign in again to keep syncing cloud playlists and liked songs.';
+  }
+
+  @override
+  String get chongXinDengLu => 'Sign in again';
 }

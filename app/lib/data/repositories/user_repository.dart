@@ -6,6 +6,7 @@ import '../../core/api/endpoints.dart';
 import '../../core/api/kugou/credential_transport.dart';
 import '../../core/api/kugou/kugou_client.dart';
 import '../../core/api/kugou/kugou_crypto.dart';
+import '../../core/api/kugou/kugou_error_text.dart';
 import '../../core/api/kugou/kugou_sign.dart';
 import '../../core/api/mappers.dart';
 import '../../core/api/network_error_text.dart';
@@ -14,25 +15,6 @@ import '../../core/models/track.dart';
 import '../../features/auth/auth_token_holder.dart';
 import '../storage/device_identity.dart';
 import 'package:overtone/l10n/l10n.dart';
-
-/// Maps Kugou gateway error_code to a user-facing message.
-String describeKugouErrorCode(int? code, {String? fallback}) {
-  final fallbackText = fallback ?? l10n.qingQiuShiBai;
-  switch (code) {
-    case 20006:
-      return l10n.qianMingJiaoYanShiBai20006;
-    case 20010:
-      return l10n.qingQiuCanShuQueShi20010;
-    case 20017:
-      return l10n.yunDuanGeDanJianQuanShiBai20017QingTuiChuHouChon;
-    case 20018:
-      return l10n.dengLuTaiWuXiao20018QingTuiChuHouChongXinDengLu;
-    case 20028:
-      return l10n.chuFaAnQuanJiaoYanSsa20028QingChongXinDengLuHouZ;
-    default:
-      return code == null ? fallbackText : '$fallbackText（$code）';
-  }
-}
 
 class UserPlaylistsResult {
   const UserPlaylistsResult({

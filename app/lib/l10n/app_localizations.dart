@@ -102,6 +102,72 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @buGanXingQu.
+  ///
+  /// In zh, this message translates to:
+  /// **'不感兴趣'**
+  String get buGanXingQu;
+
+  /// No description provided for @yiBiaoJiWeiBuGanXingQu.
+  ///
+  /// In zh, this message translates to:
+  /// **'已标记为不感兴趣'**
+  String get yiBiaoJiWeiBuGanXingQu;
+
+  /// No description provided for @xiangSiGeQu.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似歌曲'**
+  String get xiangSiGeQu;
+
+  /// No description provided for @xiangSiGeShou.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似歌手'**
+  String get xiangSiGeShou;
+
+  /// No description provided for @xinDongMoShi.
+  ///
+  /// In zh, this message translates to:
+  /// **'心动模式'**
+  String get xinDongMoShi;
+
+  /// No description provided for @xinDongMoShiYiKaiQi.
+  ///
+  /// In zh, this message translates to:
+  /// **'心动模式已开启'**
+  String get xinDongMoShiYiKaiQi;
+
+  /// No description provided for @geQuYiXiaJiaHuoWuBanQuan.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下架或无版权'**
+  String get geQuYiXiaJiaHuoWuBanQuan;
+
+  /// No description provided for @saoMaDengLu.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫码登录'**
+  String get saoMaDengLu;
+
+  /// No description provided for @shouJiHaoDengLu.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机号登录'**
+  String get shouJiHaoDengLu;
+
+  /// No description provided for @faSongYanZhengMa.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送验证码'**
+  String get faSongYanZhengMa;
+
+  /// No description provided for @yanZhengMaYiFaSong.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码已发送'**
+  String get yanZhengMaYiFaSong;
+
   /// No description provided for @fanYin.
   ///
   /// In zh, this message translates to:
@@ -7193,6 +7259,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'还原'**
   String get huanYuan;
+
+  /// No description provided for @dengLuYiGuoQi.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录已过期'**
+  String get dengLuYiGuoQi;
+
+  /// No description provided for @dengLuYiGuoQiZhengWen.
+  ///
+  /// In zh, this message translates to:
+  /// **'{p1} 的登录状态已失效，需要重新登录才能继续同步云端歌单和「我喜欢」。'**
+  String dengLuYiGuoQiZhengWen(Object p1);
+
+  /// No description provided for @chongXinDengLu.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新登录'**
+  String get chongXinDengLu;
 }
 
 class _AppLocalizationsDelegate

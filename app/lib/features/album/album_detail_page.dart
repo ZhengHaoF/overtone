@@ -15,6 +15,7 @@ import '../../shared/widgets/archive_chrome.dart';
 import '../../shared/widgets/async_body.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/cover_box.dart';
+import '../../shared/widgets/subscribe_button.dart';
 import '../../shared/widgets/resource_comment_section.dart';
 import '../../core/theme/hero_tags.dart';
 import '../../core/theme/overtone_theme.dart';
@@ -107,6 +108,9 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
               icon: const Icon(Icons.arrow_back_rounded),
               tooltip: context.l10n.fanHui,
             ),
+            actions: [
+              SubscribeButton(platform: widget.platform, albumId: widget.id),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               background: archive
                   ? Container(

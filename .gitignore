@@ -49,3 +49,7 @@ app/test_out.json
 app/flutter_*.png
 app/.rhine_demo_run.log
 app/tool/**/.dart_tool/
+
+# Local assistant state / review screenshots (never commit)
+.zcode/
+screenshots/

@@ -6,6 +6,7 @@ import '../../core/api/netease/netease_client.dart';
 import '../../core/source/capabilities.dart';
 import '../../data/sources/netease/netease_source.dart';
 import '../../data/storage/netease_auth_store.dart';
+import '../profile/netease_account_profile.dart';
 import '../settings/settings_controller.dart';
 import 'package:overtone/l10n/l10n.dart';
 
@@ -18,12 +19,20 @@ class NeteaseLoginState {
     this.qrContentUrl = '',
     this.account,
     this.errorMessage = '',
+    this.smsSending = false,
+    this.smsSent = false,
   });
 
   final NeteaseQrPhase phase;
   final String qrContentUrl;
   final LoginAccount? account;
   final String errorMessage;
+
+  /// 验证码请求/登录进行中（手机号登录用）。
+  final bool smsSending;
+
+  /// 本次会话已发过验证码（控制「已发送」提示与按钮可用性）。
+  final bool smsSent;
 
   bool get isLogged => account != null;
 
@@ -33,12 +42,16 @@ class NeteaseLoginState {
     String? qrContentUrl,
     LoginAccount? account,
     String? errorMessage,
+    bool? smsSending,
+    bool? smsSent,
   }) {
     return NeteaseLoginState(
       phase: phase ?? this.phase,
       qrContentUrl: qrContentUrl ?? this.qrContentUrl,
       account: account ?? this.account,
       errorMessage: errorMessage ?? this.errorMessage,
+      smsSending: smsSending ?? this.smsSending,
+      smsSent: smsSent ?? this.smsSent,
     );
   }
 }
@@ -50,6 +63,14 @@ class NeteaseLoginState {
 class NeteaseLoginController extends Notifier<NeteaseLoginState> {
   Timer? _timer;
   int _generation = 0;
+
+  /// 连续被服务端拒（8821）的次数。
+  ///
+  /// 实测（2026-11-29 真实探针）：同一条扫码链路 `type:1/3`、完整头 + chainId
+  /// 均回 801「等待扫码」，说明链路本身可用；8821 是短时间反复建码/高频轮询
+  /// 触发的风控。故前两次只退避，不把 UI 打成错误态。
+  int _rejectStreak = 0;
+  DateTime? _backoffUntil;
   LoginQrSession? _session;
   bool _disposed = false;
 
@@ -79,6 +100,8 @@ class NeteaseLoginController extends Notifier<NeteaseLoginState> {
   Future<void> startQr() async {
     final gen = ++_generation;
     _stopPolling();
+    _rejectStreak = 0;
+    _backoffUntil = null;
     state = const NeteaseLoginState(phase: NeteaseQrPhase.loading);
     try {
       final session = await _source.createLoginQr();
@@ -104,6 +127,9 @@ class NeteaseLoginController extends Notifier<NeteaseLoginState> {
   Future<void> _poll(int gen) async {
     final session = _session;
     if (session == null || gen != _generation) return;
+    // 风控退避窗口内不发请求（定时器继续跑，到点自然恢复）。
+    final backoff = _backoffUntil;
+    if (backoff != null && DateTime.now().isBefore(backoff)) return;
     final LoginQrPoll poll;
     try {
       poll = await _source.pollLoginQr(session);
@@ -111,6 +137,10 @@ class NeteaseLoginController extends Notifier<NeteaseLoginState> {
       return; // 单次失败不打断轮询，下一拍再试。
     }
     if (gen != _generation) return;
+    if (poll.status != LoginQrStatus.rejected) {
+      _rejectStreak = 0;
+      _backoffUntil = null;
+    }
     switch (poll.status) {
       case LoginQrStatus.waiting:
         state = state.copyWith(phase: NeteaseQrPhase.waiting);
@@ -122,6 +152,21 @@ class NeteaseLoginController extends Notifier<NeteaseLoginState> {
       case LoginQrStatus.confirmed:
         _stopPolling();
         await _onConfirmed(gen);
+      case LoginQrStatus.rejected:
+        _rejectStreak++;
+        if (_rejectStreak < 3) {
+          // 偶发风控：退避 10 秒继续等，不把 UI 打成错误态。
+          _backoffUntil = DateTime.now().add(const Duration(seconds: 10));
+          return;
+        }
+        // 连续三次被拒：停下来报错，并把服务端原话交给 UI。
+        _stopPolling();
+        state = state.copyWith(
+          phase: NeteaseQrPhase.error,
+          errorMessage: poll.message.isNotEmpty
+              ? poll.message
+              : l10n.erWeiMaJiaZaiShiBai,
+        );
       case LoginQrStatus.unknown:
         break; // 未知码静默重试。
     }
@@ -160,6 +205,58 @@ class NeteaseLoginController extends Notifier<NeteaseLoginState> {
   }
 
   /// 读取当前登录账号（启动恢复后 / 进入设置页时调用）。
+  // ── 手机号 + 短信验证码登录（扫码被 8821 拒掉时的可用路径） ──
+
+  /// 发送短信验证码。
+  Future<bool> sendSmsCode(String phone) async {
+    if (state.smsSending) return false;
+    state = state.copyWith(smsSending: true, errorMessage: '');
+    try {
+      await ref.read(neteaseAccountSourceProvider).sendSmsCode(phone);
+      if (_disposed) return false;
+      state = state.copyWith(smsSending: false, smsSent: true);
+      return true;
+    } catch (e) {
+      if (!_disposed) {
+        state = state.copyWith(smsSending: false, errorMessage: _msgOf(e));
+      }
+      return false;
+    }
+  }
+
+  /// 用验证码登录；成功后与扫码共用「落盘 + 取账号 + 启用源」。
+  Future<bool> loginBySms(String phone, String code) async {
+    if (state.smsSending) return false;
+    state = state.copyWith(smsSending: true, errorMessage: '');
+    try {
+      final ok = await ref
+          .read(neteaseAccountSourceProvider)
+          .loginWithSms(phone, code);
+      if (!ok) {
+        if (!_disposed) {
+          state = state.copyWith(
+            smsSending: false,
+            errorMessage: l10n.dengLuZhuangTaiQueRenShiBaiQingChongShi,
+          );
+        }
+        return false;
+      }
+      await _onConfirmed(_generation);
+      if (!_disposed) state = state.copyWith(smsSending: false);
+      return state.isLogged;
+    } catch (e) {
+      if (!_disposed) {
+        state = state.copyWith(smsSending: false, errorMessage: _msgOf(e));
+      }
+      return false;
+    }
+  }
+
+  String _msgOf(Object e) {
+    final s = e.toString().split('\n').first.trim();
+    return s.isEmpty ? l10n.wangLuoYiChangShort : s;
+  }
+
   Future<void> refreshAccount() async {
     final gen = _generation;
     LoginAccount? account;

@@ -24,6 +24,67 @@ import 'likes_controller.dart';
 import '../../shared/widgets/smooth_scroll.dart';
 import 'package:overtone/l10n/l10n.dart';
 
+/// 「我喜欢」里取不到详情的曲目：**灰行 + 原因**，不可点播。
+///
+/// 以前这类条目被静默丢弃（网易实测：歌单 1009 条 / 详情只回 983 条，
+/// 差的 26 条是下架或无版权），列表数量对不上、用户也不知道为什么少歌。
+class _UnavailableLikedTile extends StatelessWidget {
+  const _UnavailableLikedTile({required this.item});
+
+  final UnavailableLikedTrack item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OvertoneTheme.of(context);
+    return Opacity(
+      opacity: 0.55,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: OvertoneSpacing.lg,
+          vertical: 10,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: theme.surfaceElevated,
+                borderRadius: BorderRadius.circular(OvertoneRadius.tag),
+              ),
+              child: Icon(
+                Icons.music_off_rounded,
+                size: 20,
+                color: theme.textTertiary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '#${item.id}',
+                    style: theme.body.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.textTertiary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.reason,
+                    style: theme.caption.copyWith(color: theme.textTertiary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 enum LikesSortType {
   added,
   name,
@@ -523,6 +584,11 @@ class _LikesPageState extends ConsumerState<LikesPage>
       );
     }
 
+    // 取不到详情的曲目：灰行 + 原因（搜索态不展示，避免干扰匹配结果）。
+    final unavailable = _searchQuery.isEmpty
+        ? library.likedUnavailable
+        : const <UnavailableLikedTrack>[];
+
     return Column(
       children: [
         SourceFilterBar(
@@ -602,8 +668,13 @@ class _LikesPageState extends ConsumerState<LikesPage>
                   child: const SizedBox.shrink(),
                 )
               : SmoothListViewBuilder(
-                  itemCount: displayed.length,
+                  itemCount: displayed.length + unavailable.length,
                   itemBuilder: (context, index) {
+                    if (index >= displayed.length) {
+                      return _UnavailableLikedTile(
+                        item: unavailable[index - displayed.length],
+                      );
+                    }
                     final track = displayed[index];
                     // 红心只对酷狗曲目生效：网易侧取消红心的写口未实测，
                     // 误点会拿网易 songId 去打酷狗删曲（见接口文档 §五 F4/F5）。

@@ -71,10 +71,10 @@ class FakeMusicSource
   }
 
   @override
-  Future<List<Track>> likedTracks() async {
+  Future<LikedTracksResult> likedTracks() async {
     final e = libraryError;
     if (e != null) throw e;
-    return liked;
+    return LikedTracksResult(tracks: liked);
   }
 
   @override

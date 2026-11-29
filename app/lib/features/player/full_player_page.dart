@@ -18,6 +18,7 @@ import '../../core/theme/cover_palette.dart';
 import '../../core/theme/hero_tags.dart';
 import '../../core/theme/overtone_tokens.dart';
 import '../../features/likes/likes_controller.dart';
+import '../../features/player/intelligent_mode.dart';
 import '../../features/player/player_controller.dart';
 import '../../features/settings/settings_controller.dart';
 import '../../shared/widgets/common.dart';
@@ -300,6 +301,8 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                                   const Spacer(),
                                   // 播放 MV（这首歌有 MV 时露出）
                                   MvEntryButton(track: track, size: 20),
+                                  // 心动模式（网易独有；能力/登录/歌单上下文任一不满足则不渲染）
+                                  IntelligentModeButton(track: track),
                                   IconButton(
                                     onPressed: () =>
                                         _openSongDetail(context, track),

@@ -34,6 +34,41 @@ const Map<String, String> neteasePlaybackHeaders = {
 // ── 搜索 / 曲目列表 ──────────────────────────────────────────
 
 /// A1 搜索单曲：`result.songs`（cloudsearch 同形，实测走旧口 `search/get`）。
+/// 相似歌曲（`module/simi_song.js`）：结果在顶层 `songs`。
+List<Track> mapNeteaseSimilarSongs(String raw) {
+  try {
+    final map = jsonDecode(raw);
+    if (map is! Map) return const [];
+    return mapNeteaseSongs(map['songs']);
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// 相似歌手（`module/simi_artist.js`）：结果在顶层 `artists`。
+List<ArtistBrief> mapNeteaseSimilarArtists(String raw) {
+  try {
+    final map = jsonDecode(raw);
+    if (map is! Map) return const [];
+    return _mapNodes<ArtistBrief>(map['artists'], mapNeteaseArtistBrief);
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// 不喜欢列表（`module/dislike_list.js`，xeapi）：`data.songIdList`。
+List<String> mapNeteaseDislikedSongIds(String raw) {
+  try {
+    final map = jsonDecode(raw);
+    final data = map is Map ? map['data'] : null;
+    final ids = data is Map ? data['songIdList'] : null;
+    if (ids is! List) return const [];
+    return [for (final id in ids) '$id'];
+  } catch (_) {
+    return const [];
+  }
+}
+
 SearchPageResult<Track> mapNeteaseSearchSongs(String raw) {
   final root = _decode(raw);
   _throwIfBadCode(root, l10n.souSuo);
@@ -390,6 +425,41 @@ List<Track> mapNeteaseSongs(Object? list) {
   return out;
 }
 
+/// 心动模式（`module/playmode_intelligence_list.js`）→ [Track]。
+///
+/// 响应形状（2026-11-29 真机 fixture 定稿，见
+/// `test/fixtures/netease_intelligence.json`）：
+///
+/// ```json
+/// {"code":200,"message":"SUCCESS","data":[
+///   {"id":1811129640,"alg":"Alg_AI_One_...","recommended":true,
+///    "songInfo":{"id":1811129640,"name":"...","dt":279583,
+///                "ar":[{"id":986078,"name":"Boogie Belgique"}],
+///                "al":{"id":35661405,"name":"Volta","picUrl":"..."}}}
+/// ]}
+/// ```
+///
+/// 关键点：曲目实际在 **`data[].songInfo`** 里（`ar`/`al`/`dt` 族，与
+/// `song/detail` v3 同源），直接交给 [mapNeteaseSong] 即可；`alg` 只用于
+/// 诊断日志，不参与映射。空 `data` / 非 200 一律返回空列表（续流层据此冷却）。
+List<Track> mapNeteaseIntelligenceSongs(String raw) {
+  try {
+    final root = jsonDecode(raw);
+    if (root is! Map) return const [];
+    final data = root['data'];
+    if (data is! List) return const [];
+    final out = <Track>[];
+    for (final item in data) {
+      if (item is! Map) continue;
+      final track = mapNeteaseSong(item['songInfo']);
+      if (track != null) out.add(track);
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// 单曲节点 → [Track]。`id` 非数字视为无效，返回 null。
 ///
 /// 嵌套拆包：G5 新歌把曲目塞 `song` 里；**云盘列表 / 详情把曲目塞 `simpleSong` 里**
@@ -448,8 +518,26 @@ List<int> mapNeteaseLikedSongIds(String raw) {
   return out;
 }
 
-/// A4 批量歌曲详情：`songs[]` → [Track]。
+/// F2b：歌单自身的曲目 id 顺序（`playlist.trackIds[].id`）。
 ///
+/// ⚠️「我喜欢的音乐」**不能**用 [mapNeteaseLikedSongIds] 的顺序：
+/// `song/like/get` 返回的 id 顺序不是加入时间，页面「默认排序」会看起来是乱的。
+/// 网页/客户端展示的是歌单 `trackIds` 顺序（新加入的在前），取整单曲目一律走这里。
+List<int> mapNeteasePlaylistTrackIds(String raw) {
+  final root = _decode(raw);
+  _throwIfBadCode(root, l10n.geDan);
+  final playlist = _asMap(root['playlist']);
+  final ids = playlist['trackIds'];
+  if (ids is! List) return const [];
+  final out = <int>[];
+  for (final node in ids) {
+    final id = _int(_asMap(node)['id']);
+    if (id > 0) out.add(id);
+  }
+  return out;
+}
+
+/// A4 批量歌曲详情：`songs[]` → [Track]。///
 /// 详情是**新结构**（实测 F3b）：歌手 `ar`、专辑封面 `al.picUrl`、时长 `dt`，
 /// 全部由 [mapNeteaseSong] 收口，这里只负责校验 code 与取数组。
 List<Track> mapNeteaseSongDetails(String raw) {

@@ -691,3 +691,53 @@ dart run tool/probe_netease_mv.dart --suite sub --mvid 14514682 --write --collec
 3. 搜索封面 key 是 `cover`，歌手 MV 是 `imgurl` —— mapper 要**双 key 回退**
 4. `songMvs` 只做 1:1（`song.mv`）；版本切换 UI 对网易自然退化
 5. 收藏 / 收藏列表需登录；游客搜索 + 详情 + 取流可播
+
+---
+
+# xeapi 与 C5 批量接口（2026-11-29）
+
+协议细节见 [网易云接口文档.md](网易云接口文档.md) §十一；这里只记**踩点结论**。
+
+## 加密栈
+
+- xeapi **不是**「换把密钥」：`/api/bsr/sk/get` 取公钥 → `C/S/R` 三元组（X25519 + HKDF-SHA256 + AES-128-GCM）→ 响应裸字节 AES-ECB 解密。
+- pointycastle 3.9.1 有 GCM / HKDF，**没有 X25519**；自带 BigInt 蒙哥马利阶梯，RFC 7748 向量锁定。
+- `C` 是 **base64url 无填充**，`S`/`R` 是标准 base64；混用直接 400。
+- 响应体必须按 **arraybuffer** 收（Dio `ResponseType.bytes`）；按文本收再 `utf8.encode` 会解不出。
+- 握手响应必须验签（`data.signature == HMAC(signKey, timestamp+nonce)`），否则等价于信任中间人下发的公钥。
+
+## 三个坑
+
+1. `register_anonimous` 的 username 用**标准 base64**；本仓 `NeteaseCrypto.anonymous` 是 base64Url（picUrl 族），别复用。
+2. weapi 口写 `/api/...` 时路径会被改写成 `/weapi/...`（`uri.substr(5)`）；用 `callWeApiApiPath`，别手拼 `/weapi/api/...`。
+3. `playlist/subscribe` 是 **eapi** 且带 `checkToken`（`APP_CONF.checkToken` 静态值，会过期）；`album/artist/mv/user` 订阅都是 weapi。
+
+## 听歌上报
+
+`scrobble` 是**两跳**同一个口 `/api/feedback/weblog`：`startplay`（最近播放）与 `play`（听歌排行）；
+eapi + `clientlog.music.163.com` + cookie `os=osx`。产品侧只在**实听满 30s** 时报一次（`PlayReportSource`），
+换曲重置累计、同曲不重复报。
+
+## 探针
+
+```bash
+dart run tool/probe_netease_api.dart --suite c5       # 10 个只读口
+dart run tool/probe_netease_api.dart --suite xeapi    # 握手 + 不喜欢列表 + 登录续期
+dart run tool/probe_netease_api.dart --suite xeapi --write   # 再加游客注册 + 听歌打卡
+```
+
+## 实测（2026-11-29 · 真网络）
+
+- **免登录可跑**：`simiSong`（种子 25906124 → 5 首）、`simiPlaylist`、`song/creators`、
+  `song/music/detail/get`、`song/chorus`、`song/red/count`、`song/play/about/block/page`、
+  `link/page/parent/relation/construct/info`（eapi）。
+- **登录门控**（免登回 301）：`simiArtist`、`playmode/intelligence/list`、
+  `recommend/dislike`、`songplay/dynamic-cover`（后者回「系统错误」，疑似同样要登录）。
+- `simiSong` 对部分 id（如 186016）恒回空数组，选种子时注意，别当接口坏了。
+- 真网络清单：`flutter test test_live/netease_live_test.dart`；
+  纯 Dart 握手：`dart run tool/live_xeapi_probe.dart`（不依赖 Flutter，能单独验密码学）。
+
+### 实测抓出的三个 bug（值得记住）
+1. **signKey 是字符串**：`createHmac('sha256', xeapiSignKey)` 按 UTF-8，不是 base64 解码；解错得 `403 Invalid signature`。
+2. **eapi 的 `/api` 前缀**：module 写 `/api/x`，实际要打 `/eapi/x`（`uri.substr(5)`）；拼成 `/eapi/api/x` 会 404。
+3. **bodyCode 不能纯正则**：嵌套对象里的 `"code":0` 会把顶层 200 误判成 0；JSON 优先、正则兜底。

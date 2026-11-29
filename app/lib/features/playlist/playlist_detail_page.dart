@@ -11,6 +11,7 @@ import '../../core/theme/archive_skin.dart';
 import '../../core/theme/overtone_theme.dart';
 import '../../core/theme/overtone_tokens.dart';
 import '../../features/player/player_controller.dart';
+import '../../features/player/playback_context.dart';
 import '../../shared/widgets/async_body.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/overtone_h_scroll.dart';
@@ -20,6 +21,7 @@ import '../../core/theme/responsive.dart';
 import '../../core/utils/playlist_sort.dart';
 import '../../features/rank/rank_list_page.dart'
     show rankCoverHeroTag, RankDetailHeaderSurface, rankHeroFlightShuttle;
+import '../../shared/widgets/subscribe_button.dart';
 import '../../shared/widgets/smooth_scroll.dart';
 import 'package:overtone/l10n/l10n.dart';
 
@@ -419,8 +421,17 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
 
   void _playAll(List<Track> queue) {
     if (queue.isEmpty) return;
+    _rememberPlaybackContext();
     ref.read(playerControllerProvider.notifier).playQueue(queue, startIndex: 0);
     context.push('/player');
+  }
+
+  /// 记下歌单上下文：心动模式需要「当前歌单 id」（方案 §4 D2）。
+  /// 榜单与普通歌单都算歌单语义，仅 `origin` 不同以便排查。
+  void _rememberPlaybackContext() {
+    ref
+        .read(playbackContextProvider.notifier)
+        .setPlaylist(_effectiveId, origin: _isRankView ? 'rank' : 'playlist');
   }
 
   /// 打开排序弹层：选维度 + 切方向。
@@ -594,6 +605,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                     label: Text(context.l10n.boFangQuanBu),
                   ),
                   const Spacer(),
+                  SubscribeButton(
+                    platform: widget.platform,
+                    playlistId: _effectiveId,
+                  ),
                   TextButton(
                     onPressed: _load,
                     child: Text(context.l10n.chongXinJiaZai),
@@ -735,6 +750,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                   isPlaying: player.current?.id == track.id && player.isPlaying,
                   onArtistTap: artistTapFor(context, track),
                   onTap: () {
+                    _rememberPlaybackContext();
                     ref
                         .read(playerControllerProvider.notifier)
                         .playQueue(displayed, startIndex: index);

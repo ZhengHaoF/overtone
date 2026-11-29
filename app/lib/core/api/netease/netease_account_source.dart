@@ -18,4 +18,16 @@ abstract interface class NeteaseAccountSource {
 
   /// H2 `/api/user/level` —— 听歌等级升级进度。
   Future<NeteaseLevelInfo> userLevel();
+
+  /// E6 发送短信验证码（`/weapi/sms/captcha/sent`）。
+  ///
+  /// 扫码链路被服务端拒绝（`8821`）时，手机号+验证码是另一条可用路径。
+  Future<void> sendSmsCode(String phone, {int countryCode = 86});
+
+  /// E7 短信验证码登录：成功返回 true；失败抛 [SourceFailure]。
+  Future<bool> loginWithSms(
+    String phone,
+    String code, {
+    int countryCode = 86,
+  });
 }

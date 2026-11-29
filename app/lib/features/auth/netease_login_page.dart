@@ -21,9 +21,17 @@ class NeteaseLoginPage extends ConsumerStatefulWidget {
 }
 
 class _NeteaseLoginPageState extends ConsumerState<NeteaseLoginPage> {
+  /// 进页时是否处于未登录态。只有「未登录 → 登录成功」才自动返回，
+  /// 避免「已登录进页看账号/退出」被立刻弹回。
+  bool _sawLoggedOut = false;
+
+  /// 未登录时的登录方式：false=扫码，true=手机号验证码。
+  bool _smsTab = false;
+
   @override
   void initState() {
     super.initState();
+    _sawLoggedOut = !ref.read(neteaseLoginControllerProvider).isLogged;
     // 进页即初始化：已登录只回显账号，未登录才拉二维码。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = ref.read(neteaseLoginControllerProvider.notifier);
@@ -40,6 +48,16 @@ class _NeteaseLoginPageState extends ConsumerState<NeteaseLoginPage> {
     final theme = OvertoneTheme.of(context);
     final state = ref.watch(neteaseLoginControllerProvider);
     final controller = ref.read(neteaseLoginControllerProvider.notifier);
+
+    // 扫码/手机确认成功后自动返回上一页。
+    //
+    // 之前这里只在「退出登录」时 pop，登录成功只把页面切成账号卡片，
+    // 用户手机确认后看到页面没反应，以为没登上。
+    ref.listen(neteaseLoginControllerProvider, (prev, next) {
+      if (!_sawLoggedOut || !next.isLogged) return;
+      _sawLoggedOut = false;
+      if (context.canPop()) context.pop();
+    });
 
     return Scaffold(
       appBar: AppBar(title:  Text(context.l10n.wangYiYunZhangHao)),
@@ -59,14 +77,35 @@ class _NeteaseLoginPageState extends ConsumerState<NeteaseLoginPage> {
                 },
               ),
             ] else ...[
-              Text(context.l10n.wangYiYunSaoMaDengLu, style: theme.section),
-              const SizedBox(height: 8),
-              Text(
-                context.l10n.daKaiShouJiWangYiYunYinYueAppSaoYiSaoSaoMiaoXiaF,
-                style: theme.caption,
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: Text(context.l10n.saoMaDengLu),
+                    selected: !_smsTab,
+                    onSelected: (_) => setState(() => _smsTab = false),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: Text(context.l10n.shouJiHaoDengLu),
+                    selected: _smsTab,
+                    onSelected: (_) => setState(() => _smsTab = true),
+                  ),
+                ],
               ),
-              const SizedBox(height: OvertoneSpacing.xxl),
-              Center(child: _QrArea(state: state, onRefresh: controller.startQr)),
+              const SizedBox(height: OvertoneSpacing.lg),
+              if (!_smsTab) ...[
+                Text(context.l10n.wangYiYunSaoMaDengLu, style: theme.section),
+                const SizedBox(height: 8),
+                Text(
+                  context.l10n.daKaiShouJiWangYiYunYinYueAppSaoYiSaoSaoMiaoXiaF,
+                  style: theme.caption,
+                ),
+                const SizedBox(height: OvertoneSpacing.xxl),
+                Center(
+                  child: _QrArea(state: state, onRefresh: controller.startQr),
+                ),
+              ] else
+                _PhoneLoginForm(controller: controller, state: state),
             ],
             const SizedBox(height: OvertoneSpacing.xl),
             Container(
@@ -86,6 +125,110 @@ class _NeteaseLoginPageState extends ConsumerState<NeteaseLoginPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 手机号 + 短信验证码登录（扫码被服务端 8821 拒掉时的可用路径）。
+class _PhoneLoginForm extends ConsumerStatefulWidget {
+  const _PhoneLoginForm({required this.controller, required this.state});
+
+  final NeteaseLoginController controller;
+  final NeteaseLoginState state;
+
+  @override
+  ConsumerState<_PhoneLoginForm> createState() => _PhoneLoginFormState();
+}
+
+class _PhoneLoginFormState extends ConsumerState<_PhoneLoginForm> {
+  final _phone = TextEditingController();
+  final _code = TextEditingController();
+  bool _sent = false;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendCode() async {
+    final phone = _phone.text.trim();
+    if (phone.length < 6) return;
+    final ok = await widget.controller.sendSmsCode(phone);
+    if (!mounted) return;
+    setState(() => _sent = ok);
+  }
+
+  Future<void> _login() async {
+    final phone = _phone.text.trim();
+    final code = _code.text.trim();
+    if (phone.isEmpty || code.isEmpty) return;
+    await widget.controller.loginBySms(phone, code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OvertoneTheme.of(context);
+    final state = widget.state;
+    final busy = state.smsSending;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _phone,
+          keyboardType: TextInputType.phone,
+          enabled: !busy,
+          decoration: InputDecoration(
+            labelText: context.l10n.shouJiHao,
+            prefixText: '+86 ',
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _code,
+                keyboardType: TextInputType.number,
+                enabled: !busy,
+                decoration: InputDecoration(
+                  labelText: context.l10n.yanZhengMa,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: busy ? null : _sendCode,
+              child: Text(
+                _sent
+                    ? context.l10n.yanZhengMaYiFaSong
+                    : context.l10n.faSongYanZhengMa,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: busy ? null : _login,
+          child: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(context.l10n.dengLu),
+        ),
+        if (state.errorMessage.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            state.errorMessage,
+            style: theme.caption.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

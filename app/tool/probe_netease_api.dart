@@ -119,6 +119,8 @@ Future<void> main(List<String> args) async {
   if (o.suites.contains('account')) await _probeAccount(client, o);
   if (o.suites.contains('cloud')) await _probeCloud(client, o);
   if (o.suites.contains('dailystyle')) await _probeDailyStyle(client, o);
+  if (o.suites.contains('c5')) await _probeC5(client);
+  if (o.suites.contains('xeapi')) await _probeXeapi(client, o);
 
   print('== done · cookies=${client.cookies.keys.join(',')} ==');
 }
@@ -578,6 +580,79 @@ Future<void> _probeToplist(NeteaseClient client) async {
 ///
 /// **2026-09-26 第一轮已通过**：5 区全 `code=200`、`count=10`、`total=500`、
 /// 封面齐全，且 ZH/EA/KR 各区首条不同 → `area` 真生效。本轮保留作回归。
+/// C5 只读口：相似歌曲 / 相似歌手 / 心动模式 / 歌曲详情增强 / 歌曲百科。
+///
+/// 种子固定《晴天》id=186016，免登录即可跑；失败只打印不断流。
+Future<void> _probeC5(NeteaseClient client) async {
+  // 2026-11-29 实测：186016 无相似曲（`songs: []`），25906124 稳定回 5 首。
+  const seed = 25906124;
+  Future<void> run(String label, Future<String> Function() call) async {
+    try {
+      final raw = await call();
+      print('[$label] code=${NeteaseClient.bodyCode(raw)} ${_short(raw, 180)}');
+    } catch (e) {
+      print('[$label] FAIL ${_err(e)}');
+    }
+  }
+
+  await run('C5-simiSong', () => client.simiSongsRaw(seed, limit: 5));
+  await run('C5-simiArtist', () => client.simiArtistsRaw(6452));
+  await run(
+    'C5-intelligence',
+    () => client.playmodeIntelligenceRaw(songId: seed, count: 3),
+  );
+  await run('C5-creators', () => client.songCreatorsRaw(seed));
+  await run('C5-musicDetail', () => client.songMusicDetailRaw(seed));
+  await run('C5-chorus', () => client.songChorusRaw(seed));
+  await run('C5-redCount', () => client.songRedCountRaw(seed));
+  await run('C5-dynamicCover', () => client.songDynamicCoverRaw(seed));
+  await run('C5-wikiSummary', () => client.songWikiSummaryRaw(seed));
+  await run('C5-wikiInfo', () => client.songWikiInfoRaw(seed));
+}
+
+/// 前置条件验收：C2 xeapi 握手（`/api/bsr/sk/get`）、C3 登录续期 / 游客
+/// cookie、C4 听歌打卡。
+///
+/// `--write` 才跑 `registerAnonymous`（换游客身份）与 `scrobble`（会写
+/// 「最近播放」与「听歌排行」），与其它写口同纪律。
+Future<void> _probeXeapi(NeteaseClient client, _Args o) async {
+  try {
+    await client.ensureXeapiKey();
+    print('[C2] sk/get OK deviceId=${client.deviceId}');
+  } catch (e) {
+    print('[C2] sk/get FAIL ${_err(e)}');
+    return;
+  }
+  try {
+    final raw = await client.dislikeListRaw();
+    print('[C2] dislikeList code=${NeteaseClient.bodyCode(raw)} ${_short(raw, 160)}');
+  } catch (e) {
+    print('[C2] dislikeList FAIL ${_err(e)}');
+  }
+  try {
+    final raw = await client.refreshLoginToken();
+    print('[C3] refresh code=${NeteaseClient.bodyCode(raw)} ${_short(raw, 120)}');
+  } catch (e) {
+    print('[C3] refresh FAIL ${_err(e)}');
+  }
+  if (!o.write) {
+    print('[C3] registerAnonymous / scrobble 需 --write（会改账号上下文）');
+    return;
+  }
+  try {
+    final raw = await client.registerAnonymous();
+    print('[C3] anon code=${NeteaseClient.bodyCode(raw)} ${_short(raw, 120)}');
+  } catch (e) {
+    print('[C3] anon FAIL ${_err(e)}');
+  }
+  try {
+    final raw = await client.scrobble(songId: 186016, time: 30);
+    print('[C4] scrobble ${_short(raw, 160)}');
+  } catch (e) {
+    print('[C4] scrobble FAIL ${_err(e)}');
+  }
+}
+
 Future<void> _probeAlbumNew(NeteaseClient client) async {
   for (final area in const ['ALL', 'ZH', 'EA', 'KR', 'JP']) {
     try {

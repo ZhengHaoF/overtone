@@ -180,7 +180,7 @@ void main() {
   );
 
   test(
-    'R09 isolated QR request never sends persistent or Dio default cookies',
+    'R09 QR 建码/轮询走客户端 jar（09-24 形态），不继承 Dio 默认 cookie',
     () async {
       final adapter = _Adapter(
         (_) async => _response(
@@ -194,17 +194,16 @@ void main() {
       final client = NeteaseClient(dio: dio)
         ..seedCookies({'MUSIC_U': 'OLD', '__csrf': 'OLD_CSRF'});
       final qr = await client.createQrSession();
-      final request = adapter.requests.single;
-      expect(
-        request.headers.keys.any((k) => k.toLowerCase() == 'cookie'),
-        isFalse,
-      );
-      expect(request.uri.queryParameters['csrf_token'], '');
-      expect(client.cookies['MUSIC_U'], 'OLD');
-      expect(client.cookies, isNot(contains('qr_nonce')));
+      // 建码走主罐（会话连续性）：带客户端自己的 jar，但不继承 Dio 默认头。
+      final createCookie = adapter.requests.last.headers['Cookie'] ?? '';
+      expect(createCookie, contains('MUSIC_U=OLD'));
+      expect(createCookie, isNot(contains('DEFAULT_OLD')));
+      // 建码响应回写的 cookie 现在落主罐——扫码成功后靠它拿登录态。
+      expect(client.cookies['qr_nonce'], 'fresh');
       await client.pollQrLogin(qr);
-      expect(adapter.requests.last.headers['Cookie'], 'qr_nonce=fresh');
-      expect(adapter.requests.last.headers['Cookie'], isNot(contains('OLD')));
+      final pollCookie = adapter.requests.last.headers['Cookie'] ?? '';
+      expect(pollCookie, contains('MUSIC_U=OLD'));
+      expect(pollCookie, contains('qr_nonce=fresh'));
     },
   );
 
@@ -249,10 +248,14 @@ void main() {
       final firstEntered = Completer<void>();
       final firstResponse = Completer<ResponseBody>();
       var count = 0;
-      final adapter = _Adapter((_) {
+      final adapter = _Adapter((request) {
+        // 预热 GET 直接返回：只有 unikey POST 才参与本用例。
+        if (!request.uri.path.contains('unikey')) {
+          return Future.value(_response(200, '<html></html>'));
+        }
         count++;
         if (count == 1) {
-          firstEntered.complete();
+          if (!firstEntered.isCompleted) firstEntered.complete();
           return firstResponse.future;
         }
         return Future.value(_response(200, '{"code":200,"unikey":"second"}'));
@@ -270,7 +273,11 @@ void main() {
       );
       await first;
       await client.pollQrLogin(second);
-      expect(adapter.requests.last.headers['Cookie'], isNull);
+      // 旧代际的响应被丢弃：主罐里不得出现 STALE。
+      expect(
+        adapter.requests.last.headers['Cookie'] ?? '',
+        isNot(contains('STALE')),
+      );
       expect(client.hasLogin, isFalse);
     },
   );
@@ -283,7 +290,10 @@ void main() {
     final old = await client.createQrSession();
     await client.createQrSession();
     expect((await client.pollQrLogin(old)).code, 800);
-    expect(adapter.requests, hasLength(2));
+    expect(
+      adapter.requests.where((r) => r.uri.path.contains('unikey')).length,
+      2,
+    );
     expect(
       await client.confirmQrLogin(
         refreshToken: 'STALE',
@@ -297,8 +307,12 @@ void main() {
   test('R09 logout invalidates in-flight QR response cookies', () async {
     final entered = Completer<void>();
     final response = Completer<ResponseBody>();
-    final adapter = _Adapter((_) {
-      entered.complete();
+    final adapter = _Adapter((request) {
+      // 预热 GET 直接返回，只让 unikey POST 挂起（QR 响应才归代际守卫管）。
+      if (!request.uri.path.contains('unikey')) {
+        return Future.value(_response(200, '<html></html>'));
+      }
+      if (!entered.isCompleted) entered.complete();
       return response.future;
     });
     final client = NeteaseClient(dio: Dio()..httpClientAdapter = adapter);
@@ -316,6 +330,7 @@ void main() {
     expect((await client.pollQrLogin(old)).code, 800);
     expect(await client.confirmQrLogin(refreshToken: ''), isFalse);
     expect(client.hasLogin, isFalse);
+    expect(client.cookies['MUSIC_U'], isNull);
   });
 
   test('R09 isolation preserves non-QR phone-login response cookies', () async {
@@ -333,9 +348,8 @@ void main() {
   test(
     'R09 source does not report 803 as successful without new credentials',
     () async {
-      var calls = 0;
       final adapter = _Adapter(
-        (_) async => ++calls == 1
+        (request) async => request.uri.path.contains('unikey')
             ? _response(200, '{"code":200,"unikey":"key"}')
             : _response(200, '{"code":803}'),
       );

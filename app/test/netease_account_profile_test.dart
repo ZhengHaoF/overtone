@@ -342,6 +342,17 @@ class _PartialFailAccountSource implements NeteaseAccountSource {
   @override
   Future<NeteaseLevelInfo> userLevel() async =>
       throw UpstreamChanged('level boom');
+
+  @override
+  Future<void> sendSmsCode(String phone, {int countryCode = 86}) async =>
+      throw UpstreamChanged('sms boom');
+
+  @override
+  Future<bool> loginWithSms(
+    String phone,
+    String code, {
+    int countryCode = 86,
+  }) async => throw UpstreamChanged('sms login boom');
 }
 
 const _detailRaw = r'''
@@ -372,6 +383,23 @@ class FakeNeteaseAccountSource implements NeteaseAccountSource {
   Future<NeteaseLevelInfo> userLevel() async {
     _throwIfNeeded();
     return level;
+  }
+
+  @override
+  Future<void> sendSmsCode(String phone, {int countryCode = 86}) async {
+    calls++;
+    _throwIfNeeded();
+  }
+
+  @override
+  Future<bool> loginWithSms(
+    String phone,
+    String code, {
+    int countryCode = 86,
+  }) async {
+    calls++;
+    _throwIfNeeded();
+    return true;
   }
 
   void _throwIfNeeded() {

@@ -1073,6 +1073,12 @@ class PlayerController extends Notifier<PlayerState> {
 
   /// 实听采样：媒体位置推进了多少就累计多少（倍速按内容时长计）。
   /// 倒退或超过 [_kListenChunkMaxMs] 的跳变视为 seek/换源，重锚不计数。
+  /// 上报门槛：实听满 30s 才打卡（与 EchoMusic 实听结算同族口径）。
+  static const int _kPlayReportThresholdMs = 30000;
+  String? _playReportKey;
+  int _playReportMs = 0;
+  final Set<String> _playReported = <String>{};
+
   void _listenSample(int ms) {
     final track = state.current;
     if (track == null) return;
@@ -1107,6 +1113,30 @@ class PlayerController extends Notifier<PlayerState> {
     try {
       await store.addListenTime(track, pending);
     } catch (_) {}
+    _maybeReportPlay(track, pending);
+  }
+
+  /// 听歌打卡：跨过 30s 实听门槛且本曲未报过 → 交给源能力层。
+  ///
+  /// 同一 identityKey 只报一次（重试/重载不会重复计数）；换曲重置累计。
+  void _maybeReportPlay(Track track, int pendingMs) {
+    if (_playReportKey == track.identityKey) {
+      _playReportMs += pendingMs;
+    } else {
+      _playReportKey = track.identityKey;
+      _playReportMs = pendingMs;
+    }
+    if (_playReportMs < _kPlayReportThresholdMs) return;
+    if (!_playReported.add(track.identityKey)) return;
+    if (_playReported.length > 200) _playReported.remove(_playReported.first);
+    final source =
+        musicSourceRegistry?.capability<PlayReportSource>(track.platform);
+    if (source == null) return;
+    unawaited(() async {
+      try {
+        await source.reportPlay(track, seconds: _playReportMs ~/ 1000);
+      } catch (_) {}
+    }());
   }
 
   /// 播放记录：新曲目开始（切歌 / 新队列起点）时记一次播放（playCount +1）。

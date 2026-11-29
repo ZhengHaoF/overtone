@@ -116,6 +116,41 @@ class _DailyRecommendPageState extends ConsumerState<DailyRecommendPage> {
     _load();
   }
 
+  /// 日推「不感兴趣」：本地先移除（即时反馈），再上报负反馈。
+  ///
+  /// 只对具备 [RecommendationFeedbackSource] 的源开放；上报失败不回滚——
+  /// 下次拉取会重新出现，比“移除又弹回”更不困扰。
+  Future<void> _dislikeAt(int index) async {
+    if (index < 0 || index >= _tracks.length) return;
+    final source = _source;
+    final feedback = source == null
+        ? null
+        : musicSourceRegistry?.capability<RecommendationFeedbackSource>(source);
+    if (feedback == null) return;
+    final track = _tracks[index];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text('${ctx.l10n.buGanXingQu} · ${track.name}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(ctx.l10n.quXiao),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(ctx.l10n.queDing),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _tracks = [..._tracks]..removeAt(index));
+    try {
+      await feedback.dislikeSong(track);
+    } catch (_) {}
+  }
+
   String get _subtitle {
     if (_personalized) return context.l10n.weiNiLiangShenDingZhiDeMeiRiGeDan;
     if (_needLogin && _tracks.isNotEmpty) return context.l10n.dengLuHouKeHuoQuGeXingHuaMeiRiTuiJian;
@@ -340,7 +375,9 @@ class _DailyRecommendPageState extends ConsumerState<DailyRecommendPage> {
                 itemCount: _tracks.length,
                 itemBuilder: (context, index) {
                   final track = _tracks[index];
-                  return TrackTile(
+                  return GestureDetector(
+                    onLongPress: () => _dislikeAt(index),
+                    child: TrackTile(
                     track: track,
                     index: index + 1,
                     isPlaying:
@@ -352,6 +389,7 @@ class _DailyRecommendPageState extends ConsumerState<DailyRecommendPage> {
                           .playQueue(_tracks, startIndex: index);
                       context.push('/player');
                     },
+                  ),
                   );
                 },
               ),

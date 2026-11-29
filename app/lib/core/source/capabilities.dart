@@ -449,7 +449,40 @@ abstract interface class UserPlaylistWriteSource {
 /// 不再区分 `userCollectionsProvider` / `neteaseLikesProvider` 双栈。
 abstract interface class UserLibrarySource {
   /// 拉取云端「我喜欢」全部曲目（翻页/分批由实现内部处理）。
-  Future<List<Track>> likedTracks();
+  ///
+  /// 返回 [LikedTracksResult]：能拿到详情的进 [LikedTracksResult.tracks]；
+  /// 歌单里有、但详情取不到的（下架/无版权）进
+  /// [LikedTracksResult.unavailable]，由 UI 出「灰行 + 原因」，不再静默丢弃。
+  Future<LikedTracksResult> likedTracks();
+}
+
+/// 「我喜欢」拉取结果。
+class LikedTracksResult {
+  const LikedTracksResult({this.tracks = const [], this.unavailable = const []});
+
+  /// 可直接播放的曲目（保持平台侧顺序）。
+  final List<Track> tracks;
+
+  /// 歌单里有、但详情取不到的条目（灰行）。
+  final List<UnavailableLikedTrack> unavailable;
+
+  bool get isEmpty => tracks.isEmpty && unavailable.isEmpty;
+
+  int get length => tracks.length + unavailable.length;
+}
+
+/// 「我喜欢」里取不到详情的条目。
+///
+/// 网易实测（2026-11-29）：歌单 `trackIds` 1009 条，`song/detail` 只回 983 条，
+/// 差的 26 条就是这类（下架 / 无版权 / 地区限制）。
+class UnavailableLikedTrack {
+  const UnavailableLikedTrack({required this.id, required this.reason});
+
+  /// 平台曲目 id（拿不到详情时只剩这个能展示）。
+  final String id;
+
+  /// 展示用原因（已本地化）。
+  final String reason;
 }
 
 /// 用户云端「我喜欢」写操作（红心 / 取消红心）。
@@ -587,7 +620,11 @@ class LoginQrSession {
 }
 
 /// 扫码状态（800 过期 / 801 待扫 / 802 待确认 / 803 成功 的统一映射）。
-enum LoginQrStatus { expired, waiting, scanned, confirmed, unknown }
+///
+/// [rejected] 是服务端以业务码拒掉这条扫码链路（网易实测 `8821
+/// 请切换其他登录方式或升级新版本再试`）——必须停下来报错，
+/// 不能当 unknown 静默重试，否则 UI 会永远停在「已扫码」。
+enum LoginQrStatus { expired, waiting, scanned, confirmed, rejected, unknown }
 
 class LoginQrPoll {
   const LoginQrPoll({required this.status, this.message = ''});
@@ -741,5 +778,82 @@ abstract interface class CloudUploadSource {
     String? audioId,
     String? albumAudioId,
     void Function(int sent, int total)? onProgress,
+  });
+}
+
+/// 播放上报（听歌打卡）。
+///
+/// 消费方：`registry.capability<PlayReportSource>(track.platform)` —— 无此
+/// 能力的源根本不参与上报（酷狗暂无），故入口与日志都不分叉。
+///
+/// 网易口径：api-enhanced `module/scrobble.js`，两跳
+/// `/api/feedback/weblog`（eapi + `clientlog` 域 + cookie `os=osx`）：
+/// `startplay` 写「最近播放」，`play` 涨「听歌排行」。
+abstract interface class PlayReportSource {
+  /// 上报一次播放。
+  ///
+  /// [seconds] = 本次**实听**秒数（非曲目时长）；同一曲目只在跨过门槛后
+  /// 调一次，重复调用会把播放次数重复计入。
+  Future<void> reportPlay(Track track, {required int seconds});
+}
+
+/// 相似推荐（api-enhanced `module/simi_*.js`）。
+///
+/// 网易：weapi `/api/v1/discovery/simiSong` / `/api/discovery/simiArtist`。
+abstract interface class SimilarSource {
+  /// 相似歌曲（以 [track] 为种子）。失败/无结果时返回空列表。
+  Future<List<Track>> similarSongs(Track track, {int limit = 20});
+
+  /// 相似歌手（以 [artistId] 为种子）。失败/无结果时返回空列表。
+  Future<List<ArtistBrief>> similarArtists(int artistId);
+}
+
+/// 推荐负反馈（日推「不感兴趣」）。
+///
+/// 网易：weapi `/api/v2/discovery/recommend/dislike`（写）+
+/// xeapi `/api/music/dislike/get`（读）。
+abstract interface class RecommendationFeedbackSource {
+  /// 标记为「不感兴趣」（日推卡片）。
+  Future<void> dislikeSong(Track track);
+
+  /// 已标记的歌曲 id 列表（用于本地回填/去重）。
+  Future<List<String>> dislikedSongIds();
+}
+
+/// 资源订阅（歌单 / 专辑 / 歌手）。
+///
+/// 三个写口加密档不同：歌单=**eapi**，专辑/歌手=weapi。
+abstract interface class ResourceSubscriptionSource {
+  Future<void> setPlaylistSubscribed(
+    int playlistId, {
+    required bool subscribed,
+  });
+
+  Future<void> setAlbumSubscribed(int albumId, {required bool subscribed});
+
+  Future<void> setArtistSubscribed(int artistId, {required bool subscribed});
+}
+
+/// 心动模式（网易云独有）：以 [seed] 为起点、在 [playlistId] 上下文里续播。
+///
+/// 与 [PersonalFmSource] 的区别：FM 是「电台会话」（fresh/reset 语义），
+/// 心动模式是「跟着当前队列走的续播流」——种子与上下文每次都要带。
+///
+/// 协议：`POST /api/playmode/intelligence/list`（明文，**需登录**），
+/// [playlistId] 必须是服务端认可的
+/// 歌单上下文（实测：本人「我喜欢的音乐」可用；广场/榜单 id 回
+/// `400 不支持该歌单类型`）。详见 `docs/心动模式实现方案.md`。
+abstract interface class IntelligentPlaySource {
+  /// 该源当前是否已登录（心动模式是登录门控能力）。
+  bool get isLoggedIn;
+
+  /// 拉取下一批心动曲目。
+  ///
+  /// 未登录抛 [LoginRequired]；业务码非 200 抛对应 [SourceFailure]；
+  /// 空结果返回空列表（由续流层冷却，不当异常）。
+  Future<List<Track>> nextIntelligentTracks({
+    required Track seed,
+    required String playlistId,
+    int count = 3,
   });
 }

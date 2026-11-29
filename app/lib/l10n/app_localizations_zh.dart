@@ -9,6 +9,39 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get buGanXingQu => '不感兴趣';
+
+  @override
+  String get yiBiaoJiWeiBuGanXingQu => '已标记为不感兴趣';
+
+  @override
+  String get xiangSiGeQu => '相似歌曲';
+
+  @override
+  String get xiangSiGeShou => '相似歌手';
+
+  @override
+  String get xinDongMoShi => '心动模式';
+
+  @override
+  String get xinDongMoShiYiKaiQi => '心动模式已开启';
+
+  @override
+  String get geQuYiXiaJiaHuoWuBanQuan => '已下架或无版权';
+
+  @override
+  String get saoMaDengLu => '扫码登录';
+
+  @override
+  String get shouJiHaoDengLu => '手机号登录';
+
+  @override
+  String get faSongYanZhengMa => '发送验证码';
+
+  @override
+  String get yanZhengMaYiFaSong => '验证码已发送';
+
+  @override
   String get fanYin => '泛音';
 
   @override
@@ -3996,4 +4029,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get huanYuan => '还原';
+
+  @override
+  String get dengLuYiGuoQi => '登录已过期';
+
+  @override
+  String dengLuYiGuoQiZhengWen(Object p1) {
+    return '$p1 的登录状态已失效，需要重新登录才能继续同步云端歌单和「我喜欢」。';
+  }
+
+  @override
+  String get chongXinDengLu => '重新登录';
 }

@@ -1,5 +1,16 @@
 {
   "@@locale": "en",
+  "buGanXingQu": "Not interested",
+  "yiBiaoJiWeiBuGanXingQu": "Marked as not interested",
+  "xiangSiGeQu": "Similar songs",
+  "xiangSiGeShou": "Similar artists",
+  "xinDongMoShi": "Heartbeat mode",
+  "xinDongMoShiYiKaiQi": "Heartbeat mode is on",
+  "geQuYiXiaJiaHuoWuBanQuan": "Unavailable (removed or region-locked)",
+  "saoMaDengLu": "Scan to sign in",
+  "shouJiHaoDengLu": "Phone sign-in",
+  "faSongYanZhengMa": "Send code",
+  "yanZhengMaYiFaSong": "Code sent",
   "sheZhi": "Settings",
   "boFang": "Play",
   "fanYin": "泛音",
@@ -1181,5 +1192,8 @@
   "beiSuWithLabel": "Speed · {p1}",
   "wuFaDaKaiShiPinDiZhi": "Cannot open the video URL",
   "danMuJiaZaiShiBaiQingGuanBiHouChongKai": "Danmaku failed to load. Close and reopen it.",
-  "huanYuan": "Restore"
+  "huanYuan": "Restore",
+  "dengLuYiGuoQi": "Sign-in expired",
+  "dengLuYiGuoQiZhengWen": "{p1} is no longer signed in. Sign in again to keep syncing cloud playlists and liked songs.",
+  "chongXinDengLu": "Sign in again"
 }

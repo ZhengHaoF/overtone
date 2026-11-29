@@ -15,6 +15,7 @@ import 'features/artist/artist_detail_page.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/bili_login_page.dart';
 import 'features/auth/netease_login_page.dart';
+import 'features/auth/session_expiry_gate.dart';
 import 'features/cloud/cloud_page.dart';
 import 'features/discovery/discovery_page.dart';
 import 'features/explore/explore_page.dart';
@@ -461,7 +462,10 @@ class OvertoneApp extends ConsumerWidget {
         //
         // 皮肤作用域也放根上：所有路由共用同一张调色板，避免逐页包一层。
         final app = ArchiveSkinScope(
-          child: PlayerErrorPrompt(router: router, child: stack),
+          child: SessionExpiryGate(
+            router: router,
+            child: PlayerErrorPrompt(router: router, child: stack),
+          ),
         );
         // 界面缩放（设置 → 外观，默认 100%）。车机这类「逻辑像素 = 物理像素」
         // 的大屏上，1920 逻辑宽的布局元素显得松散，按 125% 折算成 1536 逻辑宽

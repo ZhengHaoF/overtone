@@ -9,6 +9,39 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get buGanXingQu => '관심 없음';
+
+  @override
+  String get yiBiaoJiWeiBuGanXingQu => '관심 없음으로 표시했습니다';
+
+  @override
+  String get xiangSiGeQu => '비슷한 곡';
+
+  @override
+  String get xiangSiGeShou => '비슷한 아티스트';
+
+  @override
+  String get xinDongMoShi => '하트비트 모드';
+
+  @override
+  String get xinDongMoShiYiKaiQi => '하트비트 모드 켜짐';
+
+  @override
+  String get geQuYiXiaJiaHuoWuBanQuan => '제공 중지 또는 권리 제한';
+
+  @override
+  String get saoMaDengLu => '스캔 로그인';
+
+  @override
+  String get shouJiHaoDengLu => '휴대폰 번호 로그인';
+
+  @override
+  String get faSongYanZhengMa => '인증번호 전송';
+
+  @override
+  String get yanZhengMaYiFaSong => '인증번호를 보냈습니다';
+
+  @override
   String get fanYin => '泛音';
 
   @override
@@ -4051,4 +4084,15 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get huanYuan => '복원';
+
+  @override
+  String get dengLuYiGuoQi => '로그인 만료';
+
+  @override
+  String dengLuYiGuoQiZhengWen(Object p1) {
+    return '$p1의 로그인 상태가 만료되었습니다. 클라우드 재생목록과 좋아하는 곡을 계속 동기화하려면 다시 로그인하세요.';
+  }
+
+  @override
+  String get chongXinDengLu => '다시 로그인';
 }

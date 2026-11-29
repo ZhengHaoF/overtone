@@ -634,6 +634,7 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
                             ),
                     ),
                   const SizedBox(height: OvertoneSpacing.xl),
+                  _SimilarSongsSection(track: track),
                   if (archive)
                     _archiveCommentsHeader(theme)
                   else
@@ -1214,6 +1215,79 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 相似歌曲（`SimilarSource`）：无该能力的源、或拉不到结果时整段不渲染。
+class _SimilarSongsSection extends ConsumerStatefulWidget {
+  const _SimilarSongsSection({required this.track});
+
+  final Track track;
+
+  @override
+  ConsumerState<_SimilarSongsSection> createState() =>
+      _SimilarSongsSectionState();
+}
+
+class _SimilarSongsSectionState extends ConsumerState<_SimilarSongsSection> {
+  List<Track> _items = const [];
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant _SimilarSongsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.track.id != widget.track.id ||
+        oldWidget.track.platform != widget.track.platform) {
+      _items = const [];
+      _loaded = false;
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    final source = musicSourceRegistry?.capability<SimilarSource>(
+      widget.track.platform,
+    );
+    if (source == null) return;
+    final items = await source.similarSongs(widget.track, limit: 10);
+    if (!mounted) return;
+    setState(() {
+      _items = items;
+      _loaded = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded || _items.isEmpty) return const SizedBox.shrink();
+    final theme = OvertoneTheme.of(context);
+    final items = _items;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(context.l10n.xiangSiGeQu, style: theme.section),
+        const SizedBox(height: OvertoneSpacing.sm),
+        for (var i = 0; i < items.length; i++)
+          TrackTile(
+            track: items[i],
+            index: i + 1,
+            onArtistTap: artistTapFor(context, items[i]),
+            onTap: () {
+              ref
+                  .read(playerControllerProvider.notifier)
+                  .playQueue(items, startIndex: i);
+              context.push('/player');
+            },
+          ),
+        const SizedBox(height: OvertoneSpacing.xl),
+      ],
     );
   }
 }
