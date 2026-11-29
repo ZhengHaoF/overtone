@@ -121,6 +121,27 @@ class FmStageMetrics {
       desktop: desktop,
     );
   }
+
+  /// 舞台随窗口放大的区间：内容宽 ≤ [scaleFrom] 保持原尺寸（1184 窗口的
+  /// 发现页 ≈930 就落在这档），之后线性放大，到 [scaleTo] 封顶 [maxScale]。
+  ///
+  /// 页面是「铺满侧栏之外全部宽度」的浏览型布局，排行榜卡已经跟着窗口
+  /// 放大（168→260 封顶）；电台舞台如果一直停在 272，最大化窗口时会缩成
+  /// 左上角一小块，跟整页比例脱节。
+  static const double scaleFrom = 1100;
+  static const double scaleTo = 2300;
+  static const double maxScale = 1.35;
+
+  /// 舞台放大比例。手机恒为 1（窄屏本来就用 mobile 档）。
+  static double scaleForWidth(double contentWidth, {bool desktop = true}) {
+    if (!desktop) return 1;
+    if (!contentWidth.isFinite || contentWidth <= scaleFrom) return 1;
+    final t = ((contentWidth - scaleFrom) / (scaleTo - scaleFrom)).clamp(
+      0.0,
+      1.0,
+    );
+    return 1 + (maxScale - 1) * t;
+  }
 }
 
 /// 电台舞台布局：卡在左、盘阵从卡右缘抽出（EchoMusic `radio-hero`）。
@@ -128,6 +149,11 @@ class FmStageMetrics {
 /// **桌面 / 窄屏同一行**：当前盘压住电台卡右缘，右侧跟侧立待播盘。
 /// 窄屏只换 [FmStageMetrics] 的 mobile 档尺度，不再拆成上下两行。
 /// 只负责构图，卡与盘的内容由调用方组装（发现页入口与 /fm 页共用）。
+///
+/// 桌面端按内容宽度等比放大（[FmStageMetrics.scaleForWidth]）：页面铺满
+/// 侧栏之外全部宽度后，排行榜卡会跟着窗口长大，电台舞台不能一直停在
+/// 272；整体 `Transform.scale` 而不是逐处调字号——卡内文字、按钮、频谱、
+/// 黑胶的比例才不会各自漂移。
 class FmStage extends StatelessWidget {
   const FmStage({
     super.key,
@@ -145,37 +171,73 @@ class FmStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = FmStageMetrics.scaleForWidth(
+          constraints.maxWidth,
+          desktop: desktop,
+        );
+        final stageHeight = FmStageMetrics.stageHeightFor(desktop);
+        final stageWidth = constraints.maxWidth;
+        if (scale == 1) {
+          return SizedBox(
+            key: stageKey,
+            width: stageWidth,
+            height: stageHeight,
+            child: _buildStack(stageWidth),
+          );
+        }
+        // 先按「放大后的逻辑宽度 ÷ scale」排版，再整体放大：
+        // 卡内文字/按钮/频谱与黑胶比例一致，只换整体尺寸。
+        // 用 FittedBox 而不是 Transform.scale——前者自身占放大后的尺寸，
+        // 命中测试会反向映射回未放大的坐标系，右侧盘阵照样点得到。
+        final unscaledWidth = stageWidth / scale;
+        return SizedBox(
+          key: stageKey,
+          width: stageWidth,
+          height: stageHeight * scale,
+          child: FittedBox(
+            fit: BoxFit.fill,
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: unscaledWidth,
+              height: stageHeight,
+              child: _buildStack(unscaledWidth),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStack(double maxWidth) {
     // EchoMusic `radio-hero`：卡片 z-index 2，当前盘 z-index 1 从卡后探出。
     // Flutter Row 后画的子节点盖在前面，所以必须改用 Stack：盘在下、卡在上。
     final cardWidth = FmStageMetrics.cardWidthFor(desktop);
     final discLeft = cardWidth - FmStageMetrics.overlapFor(desktop);
-    return SizedBox(
-      key: stageKey,
-      height: FmStageMetrics.stageHeightFor(desktop),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: discLeft,
-            top: 0,
-            bottom: 0,
-            right: 0,
-            // 只裁水平方向：盘阵为了保住圆形投影用的是 Clip.none，横向不裁的话
-            // 被拖走的盘会越过电台卡左缘、贴到屏幕最左边露出一条。
-            // 垂直方向由 [_HorizontalOnlyClipper] 留出余量，投影仍然完整。
-            child: ClipRect(
-              clipper: const _HorizontalOnlyClipper(),
-              child: Align(alignment: Alignment.centerLeft, child: carousel),
-            ),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: discLeft,
+          top: 0,
+          bottom: 0,
+          right: 0,
+          // 只裁水平方向：盘阵为了保住圆形投影用的是 Clip.none，横向不裁的话
+          // 被拖走的盘会越过电台卡左缘、贴到屏幕最左边露出一条。
+          // 垂直方向由 [_HorizontalOnlyClipper] 留出余量，投影仍然完整。
+          child: ClipRect(
+            clipper: const _HorizontalOnlyClipper(),
+            child: Align(alignment: Alignment.centerLeft, child: carousel),
           ),
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            child: SizedBox(width: cardWidth, child: radioCard),
-          ),
-        ],
-      ),
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          child: SizedBox(width: cardWidth, child: radioCard),
+        ),
+      ],
     );
   }
 }
