@@ -90,6 +90,28 @@ class SettingsPage extends ConsumerWidget {
                   onChanged: controller.setAccent,
                 ),
                 ListTile(
+                  leading: Icon(
+                    Icons.aspect_ratio_rounded,
+                    color: theme.textSecondary,
+                  ),
+                  title: Text(context.l10n.jieMianSuoFang, style: theme.body),
+                  subtitle: Text(
+                    context.l10n.jieMianSuoFangShuoMing,
+                    style: theme.caption,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${settings.uiScalePercent}%',
+                        style: theme.caption,
+                      ),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                  onTap: () => showUiScalePicker(context, ref),
+                ),
+                ListTile(
                   title: Text(context.l10n.shiYanUi, style: theme.body),
                   subtitle: Text(
                     settings.experimentalUi.label,

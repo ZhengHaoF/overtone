@@ -47,6 +47,24 @@ const double kLyricSpacingScaleMax = 3.0;
 /// 默认行间距：单行行盒约为文字的 1.5 倍（移动端 24.3 → 36.5）。
 const double kLyricSpacingScaleDefault = 1.5;
 
+/// 界面缩放可调范围（百分比，100 = 原始大小）。
+const int kUiScalePercentMin = 80;
+const int kUiScalePercentMax = 200;
+
+/// 可选档位。100 以下不提供缩放档（小于 100 只会让大屏更松散）。
+const List<int> kUiScalePercentSteps = [100, 125, 150, 200];
+
+/// 默认界面缩放：车机构建用
+/// `--dart-define=OVERTONE_UI_SCALE_PERCENT=125` 预置，其余 100（不缩放）。
+///
+/// 这里用编译期常量而不是运行时按屏幕宽度推算：桌面 1920@100% 和车机
+/// 1920 的逻辑宽完全一样，靠宽度猜必然把普通桌面一起放大——上一版
+/// 用 `width > 1600` 触发，2560 桌面直接吃到 1.6 倍。
+const int kUiScalePercentDefault = int.fromEnvironment(
+  'OVERTONE_UI_SCALE_PERCENT',
+  defaultValue: 100,
+);
+
 /// Desktop: what the window close button does.
 ///
 /// `ask` is the "don't remember" state — the close prompt shows every time,
@@ -84,6 +102,7 @@ class AppSettings {
     this.mvBarrageConfig = BarrageConfig.defaults,
     this.themeMode = AppThemeMode.light,
     this.accent = OvertoneAccent.teal,
+    this.uiScalePercent = kUiScalePercentDefault,
     this.language = AppLanguage.system,
     ExperimentalUiSkin? experimentalUi,
     bool? archiveSkin,
@@ -148,6 +167,13 @@ class AppSettings {
 
   /// 主题强调色（默认青绿，取自应用图标）。
   final OvertoneAccent accent;
+
+  /// 界面缩放百分比（100 = 原始大小）。
+  ///
+  /// 大于 100 时整屏按 `100 / uiScalePercent` 的逻辑宽布局再等比放大
+  /// （见 `app.dart` 的 `_DesignScale`）。默认值见 [kUiScalePercentDefault]：
+  /// 普通构建 100，车机构建由 dart-define 预置。
+  final int uiScalePercent;
 
   /// 界面语言。`system` = 跟随系统；切换后立即生效并落盘。
   final AppLanguage language;
@@ -298,6 +324,7 @@ class AppSettings {
     BarrageConfig? mvBarrageConfig,
     AppThemeMode? themeMode,
     OvertoneAccent? accent,
+    int? uiScalePercent,
     AppLanguage? language,
     ExperimentalUiSkin? experimentalUi,
     bool? archiveSkin,
@@ -336,6 +363,7 @@ class AppSettings {
       mvBarrageConfig: mvBarrageConfig ?? this.mvBarrageConfig,
       themeMode: themeMode ?? this.themeMode,
       accent: accent ?? this.accent,
+      uiScalePercent: uiScalePercent ?? this.uiScalePercent,
       language: language ?? this.language,
       experimentalUi: resolvedUi,
       closeBehavior: closeBehavior ?? this.closeBehavior,
@@ -374,6 +402,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _kMvBarrageConfig = 'settings.mvBarrageConfig';
   static const _kThemeMode = 'settings.themeMode';
   static const _kAccent = 'settings.accent';
+  static const _kUiScalePercent = 'settings.uiScalePercent';
   static const _kLanguage = kLanguagePrefKey;
   static const _kExperimentalUi = 'settings.experimentalUi';
   static const _kArchiveSkin = 'settings.archiveSkin';
@@ -466,6 +495,7 @@ class SettingsController extends Notifier<AppSettings> {
           (e) => e.name == themeName,
           orElse: () => AppThemeMode.light,
         ),
+        uiScalePercent: _readUiScalePercent(prefs),
         closeBehavior: _readCloseBehavior(prefs),
         taskbarProgress: prefs.getBool(_kTaskbarProgress) ?? true,
         taskbarCoverPreview: prefs.getBool(_kTaskbarCoverPreview) ?? false,
@@ -601,6 +631,18 @@ class SettingsController extends Notifier<AppSettings> {
     return raw;
   }
 
+  /// 界面缩放读盘。缺失 → 用构建预设（[kUiScalePercentDefault]）；
+  /// 脏数据越界 → 同样回落预设，不做「夹到边界」以免把用户困在 200%。
+  int _readUiScalePercent(SharedPreferences prefs) {
+    final raw = prefs.getInt(_kUiScalePercent);
+    if (raw == null ||
+        raw < kUiScalePercentMin ||
+        raw > kUiScalePercentMax) {
+      return kUiScalePercentDefault;
+    }
+    return raw;
+  }
+
   /// 行间距读盘。
   ///
   /// 新键是「行盒 = 文字高度 × 倍率」；旧键是「行盒 = 56 基准 × 倍率」：
@@ -663,6 +705,20 @@ class SettingsController extends Notifier<AppSettings> {
     if (state.accent == accent) return;
     state = state.copyWith(accent: accent);
     await _save(_kAccent, accent.name);
+  }
+
+  /// 界面缩放百分比。越界值夹到 [kUiScalePercentMin]–[kUiScalePercentMax]，
+/// 写 State 后整棵树会按新比例重排（`app.dart` 的 `_DesignScale`）。
+///
+/// 这里不走 [_save]：那个助手把所有非 bool 值按字符串写，而本键按 int 读。
+Future<void> setUiScalePercent(int percent) async {
+    final next = percent.clamp(kUiScalePercentMin, kUiScalePercentMax);
+    if (next == state.uiScalePercent) return;
+    state = state.copyWith(uiScalePercent: next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kUiScalePercent, next);
+    } catch (_) {}
   }
 
   /// 切换界面语言：立刻更新全局文案实例，再落盘。

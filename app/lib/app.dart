@@ -463,10 +463,17 @@ class OvertoneApp extends ConsumerWidget {
         final app = ArchiveSkinScope(
           child: PlayerErrorPrompt(router: router, child: stack),
         );
-        // 车机（1920x1080 / 160dpi）上 Flutter 的逻辑像素等于物理像素，
-        // UI 会按 1920 逻辑宽排布，元素显得松散。这里折算到设计基准宽度再等比放大，
-        // 等效把 dpr 提到 1.5，页面里的响应式断点无需改动。
-        final scaled = _DesignScale(child: app);
+        // 界面缩放（设置 → 外观，默认 100%）。车机这类「逻辑像素 = 物理像素」
+        // 的大屏上，1920 逻辑宽的布局元素显得松散，按 125% 折算成 1536 逻辑宽
+        // 再放大，等效提高 dpr，页面里的响应式断点无需改动。
+        //
+        // 缩放比例是**用户设置**而不是按屏幕宽度推算：桌面 1920@100% 和车机
+        // 1920 逻辑宽完全一样，按宽度猜会把普通桌面一起放大。车机构建用
+        // `--dart-define=OVERTONE_UI_SCALE_PERCENT=125` 预置默认值。
+        final uiScale = ref.watch(
+          settingsControllerProvider.select((s) => s.uiScalePercent),
+        );
+        final scaled = _DesignScale(percent: uiScale, child: app);
 
         if (isDesktopPlatform) {
           // 桌面端**必须**挡住 Flutter 语义树进 Windows 无障碍桥：
@@ -482,22 +489,19 @@ class OvertoneApp extends ConsumerWidget {
   }
 }
 
-/// 把「逻辑宽 > 设计基准」的大屏按比例折算：内容按 [baseWidth] 逻辑宽布局，
-/// 再整体放大到铺满物理屏幕。小屏（scale <= 1）原样返回，不影响手机/平板。
+/// 按用户设置的百分比放大整个界面：内容按 `100 / percent` 的逻辑尺寸布局，
+/// 再等比放大铺满屏幕。[percent] <= 100 时原样返回（与未引入缩放前一致）。
 class _DesignScale extends StatelessWidget {
-  const _DesignScale({required this.child});
+  const _DesignScale({required this.percent, required this.child});
 
+  final int percent;
   final Widget child;
-
-  /// 设计基准宽度：1920 屏按此折算得到 1.5 倍缩放。
-  static const double baseWidth = 1600;
-  static const double maxScale = 2.0;
 
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final scale = (mq.size.width / baseWidth).clamp(1.0, maxScale);
-    if (scale <= 1.0) return child;
+    if (percent <= 100) return child;
+    final scale = percent / 100;
     final logical = mq.size / scale;
     return MediaQuery(
       data: mq.copyWith(

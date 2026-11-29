@@ -4,7 +4,12 @@
 
 ## 环境
 
-- Flutter 3.47.7 / Dart 3.13.5（仓库固定验证版本）
+- Flutter 3.47.9 / Dart 3.13.7（仓库固定验证版本，见 `.fvmrc`；CI 用同一版本）
+  - 版本必须和 CI 一致：`pubspec.lock` 里 `intl` / `meta` / `vector_math` /
+    `matcher` / `test_api` 由 Flutter SDK 钉死，换了 SDK 就会重写这几个包，
+    CI 的 `pub get --enforce-lockfile` 会直接失败。
+  - `pubspec.lock` 的期望值：`intl 0.20.3`、`meta 1.19.0`、`vector_math 2.4.4`、
+    `matcher 0.12.20`、`test_api 0.7.12`（3.47.x 线一致）。
 - Android SDK API 24+
 
 ## 运行

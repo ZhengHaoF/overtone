@@ -76,7 +76,7 @@
 
 ## 快速开始
 
-固定验证环境：Flutter 3.47.7 / Dart 3.13.5，Android SDK API 24+。
+固定验证环境：Flutter 3.47.9 / Dart 3.13.7（见 `app/.fvmrc`，与 CI 一致），Android SDK API 24+。
 
 ```bash
 cd app

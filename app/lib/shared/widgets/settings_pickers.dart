@@ -48,6 +48,56 @@ Future<void> showQualityPicker(BuildContext context, WidgetRef ref) async {
   }
 }
 
+/// 界面缩放档位（100 / 125 / 150 / 200）。
+///
+/// 整屏按比例放大，主要给车机这类「逻辑像素 = 物理像素」的大屏用；
+/// 100% 与未引入缩放前完全一致，所以桌面端保持默认即可。
+Future<void> showUiScalePicker(BuildContext context, WidgetRef ref) async {
+  final theme = OvertoneTheme.of(context);
+  final controller = ref.read(settingsControllerProvider.notifier);
+  final current = ref.read(settingsControllerProvider).uiScalePercent;
+  final selected = await showOvertoneBottomSheet<int>(
+    context: context,
+    builder: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            OvertoneSpacing.lg,
+            12,
+            OvertoneSpacing.lg,
+            4,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(context.l10n.jieMianSuoFang, style: theme.section),
+              const SizedBox(height: 2),
+              Text(
+                context.l10n.jieMianSuoFangShuoMing,
+                style: theme.caption,
+              ),
+            ],
+          ),
+        ),
+        for (final percent in kUiScalePercentSteps)
+          ListTile(
+            title: Text('$percent%', style: theme.body),
+            trailing: percent == current
+                ? Icon(Icons.check_rounded, color: theme.primary)
+                : null,
+            onTap: () => Navigator.pop(sheetContext, percent),
+          ),
+        const SizedBox(height: 8),
+      ],
+    ),
+  );
+  if (selected != null) {
+    await controller.setUiScalePercent(selected);
+  }
+}
+
 /// Pick the default music source. It seeds the search page's source filter and
 /// the 「我喜欢」page's source filter — both stay switchable per session.
 Future<void> showDefaultSourcePicker(
