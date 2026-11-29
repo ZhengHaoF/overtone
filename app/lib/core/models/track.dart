@@ -25,6 +25,11 @@ class Track {
     this.language = '',
     this.curMark = '',
     this.cloudFileId = '',
+    /// 歌单内的全局自定义顺序（酷狗上游 `sort`）；0/缺失 = 未设置。
+    ///
+    /// 用于「我喜欢」等列表的排序：对齐 EchoMusic
+    /// `orderByCollectTime(song => song.playlistSort)`。
+    this.playlistSort = 0,
     this.cloudAudioSource,
   });
 
@@ -76,6 +81,9 @@ class Track {
   /// 云盘播放源（列表项自带，或回退匹配命中后写回）。
   final CloudAudioSource? cloudAudioSource;
 
+  /// 歌单内全局自定义顺序（见构造函数注释）。
+  final int playlistSort;
+
   /// 是否云盘曲目（有 kv_id 或显式云盘源）。
   bool get isCloudTrack =>
       cloudFileId.trim().isNotEmpty || cloudAudioSource != null;
@@ -124,6 +132,7 @@ class Track {
     String? language,
     String? curMark,
     String? cloudFileId,
+    int? playlistSort,
     CloudAudioSource? cloudAudioSource,
   }) {
     return Track(
@@ -148,6 +157,7 @@ class Track {
       language: language ?? this.language,
       curMark: curMark ?? this.curMark,
       cloudFileId: cloudFileId ?? this.cloudFileId,
+      playlistSort: playlistSort ?? this.playlistSort,
       cloudAudioSource: cloudAudioSource ?? this.cloudAudioSource,
     );
   }

@@ -10,6 +10,7 @@ import '../../../core/models/mv_models.dart';
 import '../../../core/models/search_result.dart';
 import '../../../core/models/style_recommend.dart';
 import '../../../core/models/track.dart';
+import '../../../core/utils/playlist_order.dart';
 import '../../../core/session/session_expiry_bus.dart';
 import '../../../core/source/capabilities.dart';
 import '../../../core/source/music_platform.dart';
@@ -1246,7 +1247,7 @@ class KugouSource
       }
       pageNo++;
     }
-    return LikedTracksResult(tracks: all);
+    return LikedTracksResult(tracks: orderByPlaylistSort(all));
   }
 
   /// 红心写口：写进云端默认喜欢单（fileid = mixSongId）。
