@@ -764,9 +764,10 @@ class TrackTile extends StatelessWidget {
                   ),
                 ),
               ],
-              if (trailing != null)
-                trailing!
-              else if (showAlbum) ...[
+              // 时长独立于 trailing 渲染：歌手/云盘/我喜欢等 showAlbum 列表
+              // 行尾还挂着操作按钮（红心/删除），原先 trailing 会把时长整个
+              // 吞掉。durationMs == 0（B 站本地红心等）不出「00:00」。
+              if (showAlbum && track.durationMs > 0) ...[
                 const SizedBox(width: OvertoneSpacing.md),
                 SizedBox(
                   width: 48,
@@ -780,7 +781,7 @@ class TrackTile extends StatelessWidget {
                     ),
                   ),
                 ),
-              ] else
+              ] else if (trailing == null && !showAlbum)
                 Text(
                   track.durationLabel,
                   style: theme.caption.copyWith(
@@ -789,6 +790,7 @@ class TrackTile extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
+              ?trailing,
             ],
           ),
         ),

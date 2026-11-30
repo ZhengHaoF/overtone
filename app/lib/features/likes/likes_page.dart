@@ -681,6 +681,8 @@ class _LikesPageState extends ConsumerState<LikesPage>
                     final isKugou = track.platform == MusicPlatform.kugou;
                     final tile = TrackTile(
                       track: track,
+                      index: index + 1,
+                      showAlbum: true,
                       isPlaying:
                           player.current?.id == track.id && player.isPlaying,
                       showSource: _sourceFilter == null && platforms.length > 1,
@@ -702,6 +704,8 @@ class _LikesPageState extends ConsumerState<LikesPage>
                           ref.read(likesProvider.notifier).toggle(track),
                       builder: (context, requestRemove) => TrackTile(
                         track: track,
+                        index: index + 1,
+                        showAlbum: true,
                         isPlaying:
                             player.current?.id == track.id && player.isPlaying,
                         showSource:
