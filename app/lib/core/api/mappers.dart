@@ -192,9 +192,14 @@ Track mapMobileSearchSong(Map<String, dynamic> json) {
   final audioInfo = json['audio_info'] is Map
       ? Map<String, dynamic>.from(json['audio_info'] as Map)
       : const <String, dynamic>{};
+  // 酷狗云收藏（cloudlist get_list_all_file_v3）的专辑信息挂在 albuminfo
+  // （无下划线）下、专辑名字段是 name——与 EchoMusic mapPlaylistSong 的取键
+  // 口径对齐。只新增回退键，搜索/榜单等既有响应形状不受影响。
   final albumInfo = json['album_info'] is Map
       ? Map<String, dynamic>.from(json['album_info'] as Map)
-      : const <String, dynamic>{};
+      : json['albuminfo'] is Map
+          ? Map<String, dynamic>.from(json['albuminfo'] as Map)
+          : const <String, dynamic>{};
   // rank/audio nests playable hashes under audio_info; search often has flat hash.
   final hash = _s(
     json['hash'],
@@ -320,14 +325,28 @@ Track mapMobileSearchSong(Map<String, dynamic> json) {
           );
     duration = len > 10000 ? len : len * 1000;
   }
-  final albumId = _s(json['album_id'], _s(audioInfo['album_id']));
+  // albuminfo.id 为 0（无专辑单曲）时不能落成 '0' 脏值
+  // （EchoMusic readPositiveId 同语义）。
+  final albumInfoId = _i(albumInfo['id']) > 0 ? albumInfo['id'] : null;
+  final albumInfoAlbumId =
+      _i(albumInfo['album_id']) > 0 ? albumInfo['album_id'] : null;
+  final albumId = _s(
+    json['album_id'],
+    _s(
+      json['albumid'],
+      _s(albumInfoId, _s(albumInfoAlbumId, _s(audioInfo['album_id']))),
+    ),
+  );
   final albumName = cleanupAudioExtension(_s(
     json['album_name'],
     _s(
       json['albumname'],
       _s(
-        albumInfo['album_name'],
-        _s(audioInfo['album_name'], _s(audioInfo['albumname'])),
+        albumInfo['name'],
+        _s(
+          albumInfo['album_name'],
+          _s(audioInfo['album_name'], _s(audioInfo['albumname'])),
+        ),
       ),
     ),
   ));

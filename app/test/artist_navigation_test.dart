@@ -43,6 +43,46 @@ void main() {
     });
   });
 
+  group('mapMobileSearchSong album (kugou cloudlist shape)', () {
+    test('reads albuminfo.name / albuminfo.id (cloudlist liked tracks)', () {
+      // 我喜欢/歌单走的 cloudlist get_list_all_file_v3：专辑挂在
+      // albuminfo（无下划线）下、名字段是 name（EchoMusic 同口径）。
+      final track = mapMobileSearchSong({
+        'hash': 'abc',
+        'songname': '晴天',
+        'albuminfo': {'id': 12345, 'name': '叶惠美'},
+      });
+      expect(track.album, '叶惠美');
+      expect(track.albumId, '12345');
+    });
+
+    test('reads album_info.name fallback', () {
+      final track = mapMobileSearchSong({
+        'hash': 'abc',
+        'album_info': {'name': '范特西'},
+      });
+      expect(track.album, '范特西');
+    });
+
+    test('albuminfo.id == 0 (single without album) never yields 0 albumId', () {
+      final track = mapMobileSearchSong({
+        'hash': 'abc',
+        'albuminfo': {'id': 0, 'name': ''},
+      });
+      expect(track.album, isEmpty);
+      expect(track.albumId, isEmpty);
+    });
+
+    test('search payload album_name still wins over albuminfo', () {
+      final track = mapMobileSearchSong({
+        'hash': 'abc',
+        'album_name': '八度空间',
+        'albuminfo': {'name': '叶惠美'},
+      });
+      expect(track.album, '八度空间');
+    });
+  });
+
   group('mapMobileSearchSong filename fallback', () {
     test('splits "artist - title" when songname/singername are absent', () {
       // This is the real `special/song` shape: no songname, no singername.
