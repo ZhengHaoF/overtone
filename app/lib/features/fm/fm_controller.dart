@@ -239,6 +239,9 @@ class FmController extends Notifier<FmSession> {
   /// 防止「应用待生效轴 → 重下队列 → 游标又变 → 再应用」的自环路。
   bool _applyingPending = false;
 
+  /// 预览取数代次：切源/切轴后旧取数作废（结果不挂新源角标）。
+  int _previewToken = 0;
+
   @override
   FmSession build() {
     // 播放器推进时：接近池尾就续流；跨过一首就应用待生效轴。
@@ -325,7 +328,8 @@ class FmController extends Notifier<FmSession> {
     final player = ref.read(playerControllerProvider.notifier);
     await player.stopPlayback();
     player.clearQueue();
-    await start(source: platform);
+    // 档位轴是酷狗独有语义：切到无轴源时档位一并回默认档（start 沿用 state.mode）。
+    await start(source: platform, mode: _modeForSource(platform));
   }
 
   /// 本轮取数使用的音源；`null` = 没有可用源。
@@ -380,11 +384,22 @@ class FmController extends Notifier<FmSession> {
     final prefs = await SharedPreferences.getInstance();
     final saved = fmSessionStore.loadSync(prefs);
     if (saved == null) return;
+    // 恢复的源必须仍可用；档位轴同理（酷狗独有语义——旧版本可能落盘了
+    // 「无轴源 + 小众档」的组合，卡面口径要与实际开台一致）。
+    final available = availableSources();
+    final savedSource = saved.source;
+    final source = savedSource != null && available.contains(savedSource)
+        ? savedSource
+        : _resolveSource(available);
+    final hasAxis = source != null
+        ? musicSourceRegistry?.capability<HeartRadioSource>(source) != null
+        : false;
+    final pendingMode = hasAxis ? saved.pendingMode : FmMode.heart;
     state = state.copyWith(
-      source: saved.source ?? _resolveSource(availableSources()),
-      mode: saved.mode,
+      source: source,
+      mode: pendingMode,
       pool: saved.pool,
-      pendingMode: saved.pendingMode,
+      pendingMode: pendingMode,
       pendingPool: saved.pendingPool,
       disliked: saved.disliked,
       usedQueries: saved.usedQueries,
@@ -460,15 +475,33 @@ class FmController extends Notifier<FmSession> {
 
   /// 切源：立刻结束当前会话并以新源重开（一次会话不混源）。
   ///
-  /// 未起播时只改「下次开台」的源，避免点一下就白跑一次取数。
-  /// 已起播时走 [_restartWithSource]（先停后切，见其注释）。
+  /// 未起播时只改「下次开台」的源，避免点一下就白跑一次取数；
+  /// 预览缓存按源失效（旧源的盘不能挂新源角标），由调用方补一次
+  /// [ensurePreview]。已起播时走 [_restartWithSource]（先停后切，见其注释）。
   Future<void> switchSource(MusicPlatform platform) async {
     if (platform == state.source) return;
     if (!state.active) {
-      state = state.copyWith(source: platform);
+      // 旧源在途的预览取数作废：结果不能挂到新源角标下。
+      _previewToken++;
+      state = state.copyWith(
+        source: platform,
+        // 档位轴是酷狗独有语义：切到无轴源（网易）时口径回到私人 FM 默认档，
+        // 否则卡面会残留「红心/小众/速览」轴（发现页切源联动时的实际表现）。
+        pendingMode: _modeForSource(platform),
+        previewTracks: const [],
+        previewLoading: false,
+      );
+      unawaited(_persist());
       return;
     }
     await _restartWithSource(platform);
+  }
+
+  /// 档位轴是 [HeartRadioSource]（酷狗）独有；无轴源一律回默认档红心。
+  FmMode _modeForSource(MusicPlatform platform) {
+    final hasAxis =
+        musicSourceRegistry?.capability<HeartRadioSource>(platform) != null;
+    return hasAxis ? state.pendingMode : FmMode.heart;
   }
 
   void _deactivate() {
@@ -499,18 +532,22 @@ class FmController extends Notifier<FmSession> {
   /// 未起播时预览口径跟着变，旧预览清掉（由调用方补一次 [ensurePreview]）。
   void setPendingPool(FmSongPool pool) {
     if (pool == state.pendingPool) return;
+    if (!state.active) _previewToken++; // 旧口径在途预览作废。
     state = state.copyWith(
       pendingPool: pool,
       previewTracks: state.active ? state.previewTracks : const [],
+      previewLoading: state.active ? null : false,
     );
     unawaited(_persist());
   }
 
   void setPendingMode(FmMode mode) {
     if (mode == state.pendingMode) return;
+    if (!state.active) _previewToken++; // 旧口径在途预览作废。
     state = state.copyWith(
       pendingMode: mode,
       previewTracks: state.active ? state.previewTracks : const [],
+      previewLoading: state.active ? null : false,
     );
     unawaited(_persist());
   }
@@ -540,6 +577,7 @@ class FmController extends Notifier<FmSession> {
     if (target == null) return;
     // 同源已有预览直接复用；切源/切轴后（调用方已清空）才重取。
     if (state.previewTracks.isNotEmpty && state.source == target) return;
+    final token = ++_previewToken;
     state = state.copyWith(
       source: target,
       mode: state.pendingMode,
@@ -555,7 +593,10 @@ class FmController extends Notifier<FmSession> {
       batchTarget: kFmPreviewBatch,
     );
     // 取数期间用户已开台/切走：预览作废，会话态以开台为准。
+    // 只拦会话态，不拦「预览期间又切了一次源」——那次切源已把本次取数
+    // 标记为过期（token），结果不能挂到新源角标下。
     if (state.active || state.loading) return;
+    if (token != _previewToken) return;
     state = state.copyWith(
       previewTracks: List<Track>.unmodifiable(tracks),
       previewLoading: false,

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:overtone/core/models/fm_mode.dart';
 import 'package:overtone/core/models/playback_source.dart';
 import 'package:overtone/core/models/track.dart';
+import 'package:overtone/core/source/music_platform.dart';
 import 'package:overtone/core/source/music_source.dart';
 import 'package:overtone/core/source/registry.dart';
 import 'package:overtone/features/auth/auth_token_holder.dart';
@@ -162,6 +165,80 @@ void main() {
         _player(r.container).queue.every((t) => t.durationMs <= 4 * 60 * 1000),
         isTrue,
       );
+    });
+  });
+
+  group('FM source switch', () {
+    test(
+      'switching to an axis-less source resets the pending mode and clears preview',
+      () async {
+        // 回归：发现页切源联动后，酷狗档位（小众）残留在无轴源（网易）的
+        // FM 卡上——档位轴是 HeartRadioSource（酷狗）独有语义。
+        final r = await _rig();
+        addTearDown(r.container.dispose);
+        final fm = r.container.read(fmControllerProvider.notifier);
+
+        // 酷狗（有轴）开一场会话再收掉：pending 档位 = 小众，预览有缓存。
+        await fm.start(mode: FmMode.niche);
+        await _drain();
+        expect(_fm(r.container).pendingMode, FmMode.niche);
+        expect(_fm(r.container).previewTracks, isNotEmpty);
+        // 停掉播放队列（模拟用户播了别的队列）→ 会话回到未激活态。
+        r.container.read(playerControllerProvider.notifier).clearQueue();
+        await r.container
+            .read(playerControllerProvider.notifier)
+            .stopPlayback();
+        await _drain();
+
+        // 切到网易（无轴、未注册）：源口径更新、档位回落红心、预览清空。
+        await fm.switchSource(MusicPlatform.netease);
+        await _drain();
+
+        expect(_fm(r.container).source, MusicPlatform.netease);
+        expect(_fm(r.container).pendingMode, FmMode.heart,
+            reason: '无轴源不得残留酷狗档位');
+        expect(_fm(r.container).previewTracks, isEmpty,
+            reason: '旧源的预览盘不能挂新源角标');
+      },
+    );
+
+    test('stale preview fetch from the old source is discarded on switch',
+        () async {
+      // 切源时旧源预览还在取数：完成后不得写入（否则旧盘挂新源角标）。
+      // 未登录 + 有轴源 → 关键词池路径，闸门挡 searchSongs 可挂起取数。
+      final r = await _rig(loggedIn: false);
+      addTearDown(r.container.dispose);
+      final fm = r.container.read(fmControllerProvider.notifier);
+      final playerCtl = r.container.read(playerControllerProvider.notifier);
+
+      // 酷狗（有轴）开一场会话再收掉：预览有缓存。
+      await fm.start(mode: FmMode.niche);
+      await _drain();
+      expect(_fm(r.container).previewTracks, isNotEmpty);
+      playerCtl.clearQueue();
+      await playerCtl.stopPlayback();
+      await _drain();
+
+      // 切一次曲库清掉预览缓存（ensurePreview 对「同源已有预览」直接复用，
+      // 不会发请求），下次预览才会真正走到取数。
+      fm.setPendingPool(FmSongPool.explore);
+
+      // 挂起一次新的预览取数（闸门不放行）。
+      r.source.gate = Completer<void>();
+      final preview = fm.ensurePreview();
+      await _drain();
+      expect(_fm(r.container).previewLoading, isTrue,
+          reason: '前置条件：预览取数确实在途');
+
+      // 取数在途时切源：token 作废；放行后旧结果不得写入。
+      await fm.switchSource(MusicPlatform.netease);
+      r.source.gate!.complete();
+      await preview;
+      await _drain();
+
+      expect(_fm(r.container).previewTracks, isEmpty,
+          reason: '旧源在途预览不得挂新源角标');
+      expect(_fm(r.container).previewLoading, isFalse);
     });
   });
 
