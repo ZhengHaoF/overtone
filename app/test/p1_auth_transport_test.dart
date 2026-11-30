@@ -243,6 +243,53 @@ void main() {
   );
 
   test(
+    'R09 803 真凭据（主罐 Set-Cookie）优先于 refresh token 兜底',
+    () async {
+      // 回归：确认登录曾读恒为空的隔离罐，导致 803 经主罐下发的真 MUSIC_U
+      // 被丢弃、reset 后只剩 refresh token 顶替 → account/get 失败
+      // （UI「登录状态确认失败」）。建码/轮询走主罐形态（09-24 形态）。
+      final accountReq = <RequestOptions>[];
+      final adapter = _Adapter(
+        (request) async {
+          if (request.uri.path.contains('unikey')) {
+            return _response(200, '{"code":200,"unikey":"key"}');
+          }
+          if (request.uri.path.contains('qrcode/client/login')) {
+            // 803：真登录凭据经 Set-Cookie 落主罐；x-refresh-token 另给。
+            return ResponseBody.fromString(
+              '{"code":803,"message":"授权登陆成功"}',
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+                'set-cookie': ['MUSIC_U=REAL; Path=/; HttpOnly'],
+                'x-refresh-token': ['RT'],
+              },
+            );
+          }
+          accountReq.add(request);
+          return _response(
+            200,
+            jsonEncode({
+              'code': 200,
+              'account': {'id': 200},
+            }),
+          );
+        },
+      );
+      final dio = Dio()..httpClientAdapter = adapter;
+      final client = NeteaseClient(dio: dio);
+      final session = await client.createQrSession();
+      expect((await client.pollQrLogin(session)).code, 803);
+      expect(client.cookies['MUSIC_U'], 'REAL');
+      expect(await client.confirmQrLogin(refreshToken: 'RT'), isTrue);
+      // 确认后保留 803 下发的真凭据，而不是 refresh token 顶替。
+      expect(client.cookies['MUSIC_U'], 'REAL');
+      // account/get 携带真凭据。
+      expect(accountReq.last.headers['Cookie'], contains('MUSIC_U=REAL'));
+    },
+  );
+
+  test(
     'R09 old QR response cookies cannot pollute a newer QR generation',
     () async {
       final firstEntered = Completer<void>();

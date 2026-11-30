@@ -117,6 +117,12 @@ class NeteaseClient {
     'NMTID': _randomHex(32),
   };
   final Map<String, String> _qrCookies = {};
+
+  /// 建码时主罐快照 + 其代际。`confirmQrLogin` 用它从主罐里摘出
+  /// 「本扫码会话新增/变化的 cookie」（803 下发的真 `MUSIC_U` 等），
+  /// 避免把旧登录凭据当作扫码结果。
+  Map<String, String> _qrBaseCookies = const {};
+  int _qrBaseGeneration = -1;
   int _qrGeneration = 0;
   bool _preheated = false;
 
@@ -1291,6 +1297,9 @@ class NeteaseClient {
     _qrGeneration++;
     _qrCookies.clear();
     final generation = _qrGeneration;
+    // 快照建码时的主罐：803 后确认登录只认「相对快照新增/变化」的 cookie。
+    _qrBaseCookies = Map.of(_cookies);
+    _qrBaseGeneration = generation;
     final raw = await _request(
       url: '${NeteaseEndpoints.mainHost}${NeteaseEndpoints.qrUnikey}',
       params: {'type': 1, 'noCheckToken': true},
@@ -1350,13 +1359,29 @@ class NeteaseClient {
   /// 803 后的登录态确认（Neri `verifyConfirmedLogin` L307-339）：
   /// 仅提交新扫码会话的 Cookie/refresh token，不把旧登录当作扫码成功。
   /// 账号核验失败时仍保留新凭据（既有尽力而为语义）。
+  ///
+  /// 凭据来源：建码/轮询自 68d4797 起走主 cookie 罐（`usePersistedCookies:
+  /// true`），803 的 `Set-Cookie`（真 `MUSIC_U`）由拦截器直接吸进主罐。故取
+  /// 「相对建码时快照的新增/变化项」作为本会话凭据；隔离罐 `_qrCookies`
+  /// 非空时（隔离形态）仍以它为准。此前直接读隔离罐——主罐形态下恒为空，
+  /// 只能拿 refresh token 顶替 `MUSIC_U`，且 `reset()` 把 803 刚下发的真
+  /// 凭据一并清掉，`account/get` 必然失败（「登录状态确认失败」的根因）。
   Future<bool> confirmQrLogin({
     required String refreshToken,
     int? generation,
   }) async {
     final expected = generation ?? _qrGeneration;
     if (expected != _qrGeneration) return false;
-    final credential = mergeQrCredentialCookies(_qrCookies, refreshToken);
+    // 无活跃扫码会话（快照不属于当前代际）时不给主罐旧凭据背书：
+    // 只允许 refresh token 兜底，与「不把旧登录当作扫码成功」一致。
+    final fromSession = _qrBaseGeneration == _qrGeneration
+        ? {
+            for (final e in _cookies.entries)
+              if (_qrBaseCookies[e.key] != e.value) e.key: e.value,
+          }
+        : const <String, String>{};
+    final qrCookies = _qrCookies.isNotEmpty ? _qrCookies : fromSession;
+    final credential = mergeQrCredentialCookies(qrCookies, refreshToken);
     if ((credential['MUSIC_U'] ?? '').isEmpty) return false;
     reset();
     seedCookies(credential);
@@ -1377,6 +1402,8 @@ class NeteaseClient {
   void clearLogin() {
     _qrGeneration++;
     _qrCookies.clear();
+    _qrBaseCookies = const {};
+    _qrBaseGeneration = -1;
     _cookies.remove('MUSIC_U');
     _cookies.remove('__csrf');
     _preheated = false;
