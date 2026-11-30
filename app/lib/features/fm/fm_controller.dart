@@ -476,8 +476,9 @@ class FmController extends Notifier<FmSession> {
   /// 切源：立刻结束当前会话并以新源重开（一次会话不混源）。
   ///
   /// 未起播时只改「下次开台」的源，避免点一下就白跑一次取数；
-  /// 预览缓存按源失效（旧源的盘不能挂新源角标），由调用方补一次
-  /// [ensurePreview]。已起播时走 [_restartWithSource]（先停后切，见其注释）。
+  /// 预览缓存按源失效（旧源的盘不能挂新源角标），清空后由控制器自己补一次
+  /// [ensurePreview] 重取新源盘阵——调用方无须补取，重入也会被在途守卫挡掉。
+  /// 已起播时走 [_restartWithSource]（先停后切，见其注释）。
   Future<void> switchSource(MusicPlatform platform) async {
     if (platform == state.source) return;
     if (!state.active) {
@@ -492,6 +493,8 @@ class FmController extends Notifier<FmSession> {
         previewLoading: false,
       );
       unawaited(_persist());
+      // 清完立刻按新源重取盘阵（不 await：切源本身不必等取数完成）。
+      unawaited(ensurePreview());
       return;
     }
     await _restartWithSource(platform);

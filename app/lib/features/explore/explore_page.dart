@@ -101,15 +101,11 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
         .syncDefaultSourceFromFilter(platform);
     // 页内 FM 舞台（QuickEntries）跟随切源：档位轴是酷狗独有语义，不联动的话
     // 「来源：网易云」页头下还挂着「红心/小众/速览」轴（实际 bug）。未起播只
-    // 切口径 + 刷预览盘阵；**FM 会话进行中不动**——正在播酷狗电台时卡面挂酷狗
-    // 档位轴是诚实的，浏览别的源不该打断收听（与 /fm 页显式切源不同）。
+    // 切口径；预览盘阵由 [FmController.switchSource] 清缓存后自行重取，
+    // 这里无须再补 ensurePreview。**FM 会话进行中不动**——正在播酷狗电台时
+    // 卡面挂酷狗档位轴是诚实的，浏览别的源不该打断收听（与 /fm 页显式切源不同）。
     if (!ref.read(fmControllerProvider).active) {
-      unawaited(
-        ref
-            .read(fmControllerProvider.notifier)
-            .switchSource(platform)
-            .then((_) => ref.read(fmControllerProvider.notifier).ensurePreview()),
-      );
+      unawaited(ref.read(fmControllerProvider.notifier).switchSource(platform));
     }
   }
 

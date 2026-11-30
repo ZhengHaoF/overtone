@@ -23,6 +23,19 @@ Future<void> _drain([int rounds = 24]) async {
   }
 }
 
+/// 无轴源（网易语义）的脚本曲目：切源用例用 id 区分新旧源的歌。
+List<Track> _neteaseTracks(int count) => List.generate(
+      count,
+      (i) => Track(
+        id: 'net-$i',
+        name: 'net-$i',
+        artist: 'netease-artist',
+        album: 'netease-album',
+        coverUrl: 'http://cover/net-$i',
+        durationMs: 30000,
+      ),
+    );
+
 typedef _Rig = ({
   ProviderContainer container,
   ScriptedFmSource source,
@@ -35,6 +48,7 @@ Future<_Rig> _rig({
   List<Track> fmServerTracks = const [],
   SourceFailure? fmServerFailure,
   bool loggedIn = false,
+  FakeMusicSource? extraSource,
 }) async {
   // start() 会 await AuthController.ensureReady()：prefs 里没有会话时会清掉
   // AuthTokenHolder，网关路径就永远进不去。登录用例必须先写好本地会话。
@@ -46,6 +60,13 @@ Future<_Rig> _rig({
     if (loggedIn)
       'auth.user.v1':
           'userId=1001&token=valid_token&nickname=t&avatarUrl=&isVip=false&isLocalDemo=false&t1=',
+    // 第二个已注册源必须同时在整源开关里启用，否则 availableSources()
+    // 会把它过滤掉，ensurePreview 会把源重新解析回酷狗（切源用例的隐含前置）。
+    if (extraSource != null)
+      'settings.enabledSources': [
+        MusicPlatform.kugou.wireName,
+        extraSource.platform.wireName,
+      ],
   });
   final engine = FakeAudioPlayer();
   // 取数一律经全局注册表（控制器不再直连 Repository）。
@@ -55,7 +76,11 @@ Future<_Rig> _rig({
     serverTracks: fmServerTracks,
     serverFailure: fmServerFailure,
   );
-  musicSourceRegistry = MusicSourceRegistry([source]);
+  musicSourceRegistry = MusicSourceRegistry([
+    source,
+    // 第二个已注册源（切源用例用）：无轴 fake 即网易语义。
+    ?extraSource,
+  ]);
   final container = ProviderContainer(
     overrides: [
       playerControllerProvider.overrideWith(() => PlayerController(engine: engine)),
@@ -170,11 +195,14 @@ void main() {
 
   group('FM source switch', () {
     test(
-      'switching to an axis-less source resets the pending mode and clears preview',
+      'switching to an axis-less source resets the pending mode and refetches preview',
       () async {
         // 回归：发现页切源联动后，酷狗档位（小众）残留在无轴源（网易）的
         // FM 卡上——档位轴是 HeartRadioSource（酷狗）独有语义。
-        final r = await _rig();
+        // 未起播时切源只清不取会让列表停在空态：控制器要自己补一次预览。
+        final netease = FakeMusicSource(platform: MusicPlatform.netease)
+          ..fmTracks = _neteaseTracks(3);
+        final r = await _rig(extraSource: netease);
         addTearDown(r.container.dispose);
         final fm = r.container.read(fmControllerProvider.notifier);
 
@@ -190,14 +218,19 @@ void main() {
             .stopPlayback();
         await _drain();
 
-        // 切到网易（无轴、未注册）：源口径更新、档位回落红心、预览清空。
+        // 切到网易（已注册、无轴）：源口径更新、档位回落红心；旧预览清空后
+        // 由控制器按新源自动重取，列表不依赖调用方补 ensurePreview。
         await fm.switchSource(MusicPlatform.netease);
         await _drain();
 
         expect(_fm(r.container).source, MusicPlatform.netease);
         expect(_fm(r.container).pendingMode, FmMode.heart,
             reason: '无轴源不得残留酷狗档位');
-        expect(_fm(r.container).previewTracks, isEmpty,
+        final neteaseIds = netease.fmTracks.map((t) => t.id).toSet();
+        expect(_fm(r.container).previewTracks, isNotEmpty,
+            reason: '切源后控制器自己补取新源预览，列表无须手动触发才刷新');
+        expect(_fm(r.container).previewTracks.map((t) => t.id),
+            everyElement(isIn(neteaseIds)),
             reason: '旧源的预览盘不能挂新源角标');
       },
     );
@@ -206,7 +239,9 @@ void main() {
         () async {
       // 切源时旧源预览还在取数：完成后不得写入（否则旧盘挂新源角标）。
       // 未登录 + 有轴源 → 关键词池路径，闸门挡 searchSongs 可挂起取数。
-      final r = await _rig(loggedIn: false);
+      final netease = FakeMusicSource(platform: MusicPlatform.netease)
+        ..fmTracks = _neteaseTracks(3);
+      final r = await _rig(loggedIn: false, extraSource: netease);
       addTearDown(r.container.dispose);
       final fm = r.container.read(fmControllerProvider.notifier);
       final playerCtl = r.container.read(playerControllerProvider.notifier);
@@ -231,13 +266,19 @@ void main() {
           reason: '前置条件：预览取数确实在途');
 
       // 取数在途时切源：token 作废；放行后旧结果不得写入。
+      // 切源同时按新源（网易）自动补预览：新取数不走关键词闸门，
+      // 无须等旧取数放行就能落位。
       await fm.switchSource(MusicPlatform.netease);
       r.source.gate!.complete();
       await preview;
       await _drain();
 
-      expect(_fm(r.container).previewTracks, isEmpty,
-          reason: '旧源在途预览不得挂新源角标');
+      final neteaseIds = netease.fmTracks.map((t) => t.id).toSet();
+      expect(_fm(r.container).previewTracks, isNotEmpty,
+          reason: '切源后新源预览自动补齐');
+      expect(_fm(r.container).previewTracks.map((t) => t.id),
+          everyElement(isIn(neteaseIds)),
+          reason: '旧源在途预览不得挂新源角标，盘阵只保留新源取回的歌');
       expect(_fm(r.container).previewLoading, isFalse);
     });
   });
