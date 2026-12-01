@@ -31,6 +31,7 @@ import 'features/debug/network_log_provider.dart';
 import 'features/desktop_lyric/android_overlay/android_overlay_bridge.dart';
 import 'features/desktop_lyric/desktop_lyric_ipc.dart';
 import 'features/desktop_lyric/lyric_window/lyric_window_app.dart';
+import 'features/lan/lan_session.dart';
 import 'features/player/audio_service_handler.dart';
 import 'features/player/player_controller.dart';
 import 'features/player/linux_media_bridge.dart';
@@ -103,6 +104,12 @@ Future<Widget> _bootApp(List<String> args) async {
         WidgetsBinding.instance.platformDispatcher.platformBrightness,
     };
     applyOvertoneSystemUi(initialBrightness);
+
+    // 手机-车机 LAN 音频互联（docs/14）：控制通道 WS 9527 + 原生音频 9528。
+    // 仅移动端起服务；失败不影响启动。
+    if (!isDesktopPlatform) {
+      unawaited(container.read(lanSessionProvider.notifier).start());
+    }
 
     // Pipe Dio interceptor logs into Riverpod network log list.
     void sink(NetworkLog log) {

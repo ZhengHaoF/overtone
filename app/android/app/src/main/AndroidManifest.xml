@@ -43,6 +43,11 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- 手机-车机 LAN 音频互联（docs/14）：音频 TCP 9528 服务端，WS 9527 在 Dart 侧 -->
+        <service
+            android:name="com.kugo.kugo.lan.LanAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <receiver
             android:name="com.ryanheise.audioservice.MediaButtonReceiver"
             android:exported="true">

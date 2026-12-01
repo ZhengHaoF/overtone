@@ -15,6 +15,7 @@ import '../../core/source/music_source.dart';
 import '../../core/source/registry.dart';
 import '../../core/utils/lrc_parser.dart';
 import '../../data/storage/playback_position_store.dart';
+import '../lan/routing_audio_port.dart';
 import '../../data/storage/queue_store.dart';
 import '../../data/storage/shuffle_order_store.dart';
 import '../settings/settings_controller.dart';
@@ -325,7 +326,16 @@ class PlayerController extends Notifier<PlayerState> {
 
   @override
   PlayerState build() {
-    _engine = _engineOverride ?? createAudioEngine();
+    // 车机互联路由（docs/14）：包一层 RoutingAudioPort，LAN 会话激活时
+    // 下一次加载切到 LanPlayerPort（车机渲染）。测试注入不包。
+    final base = _engineOverride ?? createAudioEngine();
+    if (base is RoutingAudioPort) {
+      _engine = base;
+    } else {
+      final routing = RoutingAudioPort(base);
+      registerGlobalRouting(routing);
+      _engine = routing;
+    }
     ref.listen(settingsControllerProvider, (prev, next) {
       if (prev?.mediaLyricSubtitle != next.mediaLyricSubtitle) {
         _lastMediaSubtitle = null;

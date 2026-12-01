@@ -1,0 +1,697 @@
+package com.kugo.kugo.lan
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.DataOutputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.sin
+
+/**
+ * 手机-车机 LAN 音频互联（docs/14）：音频通道 TCP 9528 服务端。
+ *
+ * 帧格式（大端，13 字节头）：
+ *   magic u16 = 0xCA50 | type u8 (0x01 AUDIO / 0x02 FORMAT / 0x03 FLUSH / 0x04 EOS)
+ *   specs u16 = bit15..12 采样率码(0:44.1k 1:48k 2:88.2k 3:96k) | bit11..8 位深(0:int16 1:float32)
+ *               | bit7..4 声道 | bit3..0 保留
+ *   ts u32 毫秒（曲目内位置）| len u32 | payload
+ *
+ * 控制通道（WS 9527）在 Dart 侧；WS 会话校验通过后 Dart 调 setSessionActive(true)
+ * （必须在回 hello_ack 之前，避免车机抢先连 TCP 被拒），才允许 TCP 客户端接入。
+ */
+object LanAudioBus {
+    const val TAG = "LanAudio"
+    const val CHANNEL = "overtone/lan_audio"
+    const val PORT = 9528
+
+    @Volatile var service: LanAudioService? = null
+    @Volatile var plugin: LanAudioPlugin? = null
+    private val pending = CopyOnWriteArrayList<(LanAudioService) -> Unit>()
+
+    fun withService(block: (LanAudioService) -> Unit) {
+        val s = service
+        if (s != null) block(s) else pending.add(block)
+    }
+
+    fun onServiceCreated(s: LanAudioService) {
+        service = s
+        pending.removeAll { p -> p(s); true }
+    }
+
+    fun onServiceDestroyed() { service = null }
+}
+
+class LanAudioPlugin private constructor(private val appContext: Context) {
+    companion object {
+        fun register(context: Context, messenger: BinaryMessenger) {
+            if (LanAudioBus.plugin != null) return
+            val plugin = LanAudioPlugin(context.applicationContext)
+            LanAudioBus.plugin = plugin
+            val channel = MethodChannel(messenger, LanAudioBus.CHANNEL)
+            // 同一通道双向使用：Dart 侧 setMethodCallHandler 接收 native 推送。
+            plugin.channel = channel
+            channel.setMethodCallHandler { call, result ->
+                plugin.handle(call, result)
+            }
+        }
+
+        fun dispose() {
+            LanAudioBus.plugin = null
+        }
+    }
+
+    private val startedIntentLock = Any()
+    internal var channel: MethodChannel? = null
+
+    private fun serviceOr(start: Boolean): LanAudioService? {
+        LanAudioBus.service?.let { return it }
+        if (!start) return null
+        val ctx = appContext
+        val intent = Intent(ctx, LanAudioService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(intent)
+        else ctx.startService(intent)
+        return null
+    }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        val svc = serviceOr(call.method != "stopService")
+        when (call.method) {
+            "start" -> {
+                if (svc != null) result.success(true)
+                else result.success(true) // service 即将起，pending 命令随后执行
+            }
+            "getToken" -> {
+                val sp = appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                result.success(sp.getString("token", null))
+            }
+            "setToken" -> {
+                val t = call.arguments as? String ?: ""
+                appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                    .edit().putString("token", t).apply()
+                result.success(true)
+            }
+            "setSessionActive" -> {
+                val active = call.arguments as? Boolean ?: false
+                LanAudioBus.withService { it.setSessionActive(active) }
+                result.success(true)
+            }
+            "load" -> {
+                val map = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+                val source = map["source"] as? String ?: ""
+                val headers = (map["headers"] as? Map<*, *>)
+                    ?.mapKeys { it.key.toString() }?.mapValues { it.value.toString() }
+                    ?: emptyMap()
+                val play = map["play"] as? Boolean ?: true
+                if (source.isEmpty()) {
+                    result.error("bad_args", "source empty", null)
+                    return
+                }
+                LanAudioBus.withService { it.load(source, headers, play) }
+                result.success(true)
+            }
+            "play" -> { LanAudioBus.withService { it.play() }; result.success(true) }
+            "pause" -> { LanAudioBus.withService { it.pause() }; result.success(true) }
+            "stop" -> { LanAudioBus.withService { it.stopTrack() }; result.success(true) }
+            "seek" -> {
+                val ms = (call.arguments as? Number)?.toLong() ?: 0L
+                LanAudioBus.withService { it.seek(ms) }
+                result.success(true)
+            }
+            "testTone" -> {
+                val map = call.arguments as? Map<*, *>
+                val on = map?.get("on") as? Boolean ?: false
+                val freq = (map?.get("freq") as? Number)?.toDouble() ?: 440.0
+                LanAudioBus.withService { it.testTone(on, freq) }
+                result.success(true)
+            }
+            "getState" -> {
+                val s = svc
+                result.success(mapOf(
+                    "loaded" to (s?.loaded?.get() ?: false),
+                    "playing" to (s?.isPlaying?.get() ?: false),
+                    "positionMs" to (s?.positionMs?.get() ?: 0L),
+                    "durationMs" to (s?.durationMs?.get() ?: 0L),
+                    "clientConnected" to (s?.clientConnected?.get() ?: false),
+                ))
+            }
+            "stopService" -> {
+                appContext.stopService(Intent(appContext, LanAudioService::class.java))
+                result.success(true)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    internal fun notify(method: String, arg: Any?) {
+        // MethodChannel 必须在主线程调用
+        mainHandler.post {
+            try {
+                channel?.invokeMethod(method, arg)
+            } catch (e: Exception) {
+                Log.w(LanAudioBus.TAG, "[lan-audio] notify $method failed: ${e.message}")
+            }
+        }
+    }
+}
+
+class LanAudioService : Service() {
+    companion object {
+        const val TYPE_AUDIO = 0x01
+        const val TYPE_FORMAT = 0x02
+        const val TYPE_FLUSH = 0x03
+        const val TYPE_EOS = 0x04
+
+        fun sampleRateCode(sr: Int): Int = when (sr) {
+            44100 -> 0; 48000 -> 1; 88200 -> 2; 96000 -> 3; else -> 1
+        }
+
+        fun specs(sr: Int, float32: Boolean, channels: Int): Int =
+            (sampleRateCode(sr) shl 12) or ((if (float32) 1 else 0) shl 8) or ((channels and 0xF) shl 4)
+    }
+
+    private val lock = Any()
+    private var serverThread: Thread? = null
+    private var server: ServerSocket? = null
+    private var client: Socket? = null
+    private var out: DataOutputStream? = null
+
+    // 会话有效性（WS 校验通过后由 Dart 打开）
+    private val sessionActive = AtomicBoolean(false)
+
+    // 对 Dart 暴露的状态
+    val loaded = AtomicBoolean(false)
+    val isPlaying = AtomicBoolean(false)
+    val positionMs = AtomicLong(0L)
+    val durationMs = AtomicLong(0L)
+    val clientConnected = AtomicBoolean(false)
+
+    // 解码器状态（仅 cmdHandler 线程访问；decodeLoop 除外）
+    private var extractor: MediaExtractor? = null
+    private var codec: MediaCodec? = null
+    private var decodeThread: Thread? = null
+    private var decodeCancel: AtomicBoolean? = null
+    private var sawFormat = false
+    private var outSr = 48000
+    private var outCh = 2
+    private var outFloat = false
+    @Volatile private var pendingSeekMs = -1L
+
+    // 测试音源
+    @Volatile private var toneOn = false
+    @Volatile private var toneFreq = 440.0
+
+    private var cmdThread: HandlerThread? = null
+    private var cmdHandler: Handler? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        LanAudioBus.onServiceCreated(this)
+        startForegroundCompat()
+        cmdThread = HandlerThread("lan-audio-cmd").also { it.start() }
+        cmdHandler = Handler(cmdThread!!.looper)
+        startServer()
+        Log.i(LanAudioBus.TAG, "[lan-audio] service created")
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    override fun onDestroy() {
+        LanAudioBus.onServiceDestroyed()
+        sessionActive.set(false)
+        stopDecodeInternal()
+        closeClient()
+        try { server?.close() } catch (_: Exception) {}
+        cmdThread?.quitSafely()
+        cmdThread = null
+        cmdHandler = null
+        Log.i(LanAudioBus.TAG, "[lan-audio] service destroyed")
+        super.onDestroy()
+    }
+
+    private fun startForegroundCompat() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val pi = packageManager.getLaunchIntentForPackage(packageName)
+        val pFlag = PendingIntent.getActivity(this, 0, pi, PendingIntent.FLAG_IMMUTABLE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel("lan_audio", "车机互联", NotificationManager.IMPORTANCE_LOW)
+            nm.createNotificationChannel(ch)
+            val n = Notification.Builder(this, "lan_audio")
+                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setContentTitle("车机互联音频服务")
+                .setContentIntent(pFlag)
+                .setOngoing(true)
+                .build()
+            startForeground(1, n)
+        } else {
+            @Suppress("DEPRECATION")
+            val n = Notification.Builder(this)
+                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setContentTitle("车机互联音频服务")
+                .setContentIntent(pFlag)
+                .setOngoing(true)
+                .build()
+            startForeground(1, n)
+        }
+    }
+
+    // ---- TCP 服务端 ----
+
+    private fun startServer() {
+        serverThread = Thread {
+            try {
+                server = ServerSocket(LanAudioBus.PORT)
+                Log.i(LanAudioBus.TAG, "[lan-audio] tcp server listening on ${LanAudioBus.PORT}")
+                while (!Thread.currentThread().isInterrupted) {
+                    val s = try { server!!.accept() } catch (_: Exception) { break }
+                    if (!sessionActive.get()) {
+                        Log.w(LanAudioBus.TAG, "[lan-audio] reject client ${s.inetAddress} (session not active)")
+                        try { s.close() } catch (_: Exception) {}
+                        continue
+                    }
+                    synchronized(lock) {
+                        closeClientLocked()
+                        client = s
+                        s.tcpNoDelay = true
+                        out = DataOutputStream(s.getOutputStream().buffered())
+                        clientConnected.set(true)
+                    }
+                    Log.i(LanAudioBus.TAG, "[lan-audio] car client connected ${s.inetAddress}")
+                    // 新客户端接入后恢复推流（测试音或已加载曲目），否则首帧失败
+                    // 的退出会让 loop 永久死掉
+                    cmdHandler?.post {
+                        // FORMAT 只在解码首帧发一次；中途接入的客户端收不到，
+                        // 重发缓存的 specs 让其重建管线（之后才能收 AUDIO 帧）
+                        if (sawFormat && loaded.get() && !toneOn) {
+                            sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, outCh))
+                        }
+                        if (toneOn || (loaded.get() && isPlaying.get())) startPush()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(LanAudioBus.TAG, "[lan-audio] tcp server error", e)
+            }
+        }.also { it.start() }
+    }
+
+    private fun closeClientLocked() {
+        try { client?.close() } catch (_: Exception) {}
+        client = null
+        out = null
+        clientConnected.set(false)
+    }
+
+    private fun closeClient() = synchronized(lock) { closeClientLocked() }
+
+    // ---- Dart 控制入口（cmdHandler 线程串行化）----
+
+    private fun onHandler(block: () -> Unit) {
+        cmdHandler?.post(block) ?: block()
+    }
+
+    fun setSessionActive(active: Boolean) {
+        sessionActive.set(active)
+        Log.i(LanAudioBus.TAG, "[lan-audio] sessionActive=$active")
+        if (!active) closeClient()
+    }
+
+    fun load(source: String, headers: Map<String, String>, play: Boolean) {
+        onHandler { startDecode(source, headers, play) }
+    }
+
+    fun play() {
+        onHandler {
+            if (loaded.get()) startPush()
+        }
+    }
+
+    fun pause() {
+        onHandler {
+            if (isPlaying.getAndSet(false)) {
+                sendFrame(TYPE_FLUSH, positionMs.get(), ByteArray(0))
+                Log.i(LanAudioBus.TAG, "[lan-audio] paused, flush sent")
+            }
+        }
+    }
+
+    fun stopTrack() {
+        onHandler {
+            sendFrame(TYPE_EOS, positionMs.get(), ByteArray(0))
+            stopDecodeInternal()
+        }
+    }
+
+    fun seek(ms: Long) {
+        pendingSeekMs = ms
+        positionMs.set(ms)
+        Log.i(LanAudioBus.TAG, "[lan-audio] pending seek $ms")
+    }
+
+    fun testTone(on: Boolean, freq: Double) {
+        onHandler {
+            toneOn = on
+            toneFreq = freq
+            if (on) {
+                stopDecodeInternal()
+                startPush()
+                Log.i(LanAudioBus.TAG, "[lan-audio] test tone on freq=$freq")
+            } else {
+                if (isPlaying.getAndSet(false)) {
+                    sendFrame(TYPE_FLUSH, positionMs.get(), ByteArray(0))
+                }
+                Log.i(LanAudioBus.TAG, "[lan-audio] test tone off")
+            }
+        }
+    }
+
+    // ---- 解码与推流 ----
+
+    private fun startDecode(source: String, headers: Map<String, String>, play: Boolean) {
+        val hadLoaded = loaded.get()
+        stopDecodeInternal()
+        if (hadLoaded) {
+            // 切歌时立即冲刷车机端残留缓冲，避免上一首尾音延迟下一首 FORMAT
+            sendFrame(TYPE_FLUSH, 0L, ByteArray(0))
+        }
+        positionMs.set(0L)
+        try {
+            val ex = MediaExtractor()
+            if (source.startsWith("/")) {
+                // scoped storage 下路径直开不可靠，走 fd（app 自己目录内可读）
+                java.io.FileInputStream(java.io.File(source)).use { fis ->
+                    ex.setDataSource(fis.fd)
+                }
+            } else {
+                ex.setDataSource(this, Uri.parse(source), headers)
+            }
+            var trackIdx = -1
+            var fmt: MediaFormat? = null
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) { trackIdx = i; fmt = f; break }
+            }
+            if (trackIdx < 0 || fmt == null) {
+                ex.release()
+                throw IllegalStateException("no audio track")
+            }
+            ex.selectTrack(trackIdx)
+            val mime = fmt.getString(MediaFormat.KEY_MIME)!!
+            val cd = MediaCodec.createDecoderByType(mime)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                // 请求 float 输出以无损承载 24bit 源；解码器不支持时会回落 int16。
+                fmt.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
+            }
+            cd.configure(fmt, null, null, 0)
+            cd.start()
+            extractor = ex
+            codec = cd
+            loaded.set(true)
+            val dur = if (fmt.containsKey(MediaFormat.KEY_DURATION))
+                fmt.getLong(MediaFormat.KEY_DURATION) / 1000 else 0L
+            durationMs.set(dur)
+            sawFormat = false
+            pendingSeekMs = -1L
+            LanAudioBus.plugin?.notify("duration", dur)
+            Log.i(LanAudioBus.TAG, "[lan-audio] loaded src=$source dur=${dur}ms mime=$mime")
+            if (play) startPush()
+        } catch (e: Exception) {
+            Log.e(LanAudioBus.TAG, "[lan-audio] load failed: $source", e)
+            stopDecodeInternal()
+            LanAudioBus.plugin?.notify("error", "load failed: ${e.message}")
+        }
+    }
+
+    private fun stopDecodeInternal() {
+        val cancel = decodeCancel
+        decodeCancel = null
+        cancel?.set(true)
+        val t = decodeThread
+        decodeThread = null
+        t?.interrupt()
+        if (t != null && t !== Thread.currentThread()) {
+            try { t.join(500) } catch (_: InterruptedException) {}
+        }
+        val cd = codec
+        val ex = extractor
+        codec = null
+        extractor = null
+        // 仅当旧线程已退出时由本线程释放；若旧线程仍在原生 readSampleData 中阻塞，
+        // 交由其自身的 finally 块在返回后安全释放，避免并发 release 崩溃。
+        if (t == null || !t.isAlive) {
+            try { cd?.stop() } catch (_: Exception) {}
+            try { cd?.release() } catch (_: Exception) {}
+            try { ex?.release() } catch (_: Exception) {}
+        }
+        loaded.set(false)
+        isPlaying.set(false)
+        sawFormat = false
+        pendingSeekMs = -1L
+    }
+
+    private fun startPush() {
+        if (decodeThread?.isAlive == true) return
+        val cancel = AtomicBoolean(false)
+        decodeCancel = cancel
+        if (toneOn) {
+            isPlaying.set(true)
+            decodeThread = Thread({ toneLoop(cancel) }, "lan-tone").also { it.start() }
+            return
+        }
+        val cd = codec ?: return
+        val ex = extractor ?: return
+        isPlaying.set(true)
+        decodeThread = Thread({ decodeLoop(cd, ex, cancel) }, "lan-decode").also { it.start() }
+    }
+
+    private fun sleepCancelable(ms: Long, cancel: AtomicBoolean) {
+        if (ms <= 0 || cancel.get()) return
+        try {
+            Thread.sleep(ms)
+        } catch (_: InterruptedException) {
+            // 切歌/停止时立即唤醒
+        }
+    }
+
+    /** 正弦测试源：44.1k / 16bit / 立体声，20ms 一帧，允许超前 ~120ms 抗转发抖动。 */
+    private fun toneLoop(cancel: AtomicBoolean) {
+        val sr = 44100
+        val ch = 2
+        val frameMs = 20L
+        val samplesPerFrame = (sr * frameMs / 1000).toInt() // 882
+        val buf = ByteArray(samplesPerFrame * ch * 2)
+        var phase = 0.0
+        var ts = positionMs.get()
+        var baseTs = -1L
+        var baseWall = 0L
+        sendFrame(TYPE_FORMAT, 0L, ByteArray(0), specs(sr, false, ch))
+        var lastNotify = System.nanoTime()
+        while (!Thread.currentThread().isInterrupted && !cancel.get() && toneOn) {
+            val step = 2 * PI * toneFreq / sr
+            var bi = 0
+            for (i in 0 until samplesPerFrame) {
+                val v = (sin(phase) * 12000).toInt()
+                phase += step
+                // little-endian int16 × 2 声道
+                buf[bi++] = (v and 0xFF).toByte()
+                buf[bi++] = ((v shr 8) and 0xFF).toByte()
+                buf[bi++] = (v and 0xFF).toByte()
+                buf[bi++] = ((v shr 8) and 0xFF).toByte()
+            }
+            if (!sendFrame(TYPE_AUDIO, ts, buf)) break
+            if (baseTs < 0) {
+                baseTs = ts
+                baseWall = SystemClock.elapsedRealtime()
+            }
+            ts += frameMs
+            positionMs.set(ts)
+            if (System.nanoTime() - lastNotify > 500_000_000) {
+                lastNotify = System.nanoTime()
+                LanAudioBus.plugin?.notify("position", ts)
+            }
+            // 领先超过 120ms 才等待；落后时立即追帧（adb forward / Wi-Fi 抖动吸收）
+            val aheadMs = (ts - baseTs) - (SystemClock.elapsedRealtime() - baseWall)
+            if (aheadMs > 120) sleepCancelable(aheadMs - 120, cancel)
+        }
+    }
+
+    private fun decodeLoop(cd: MediaCodec, ex: MediaExtractor, cancel: AtomicBoolean) {
+        // 等 TCP 客户端就绪：cmd.load_media 触发后车机重连需要数秒
+        //（watchdog 退避 + forward 桥接），解码若不等客户端帧会全部丢失
+        var waited = 0
+        while (!clientConnected.get() && waited < 15_000 && !cancel.get() && !Thread.currentThread().isInterrupted) {
+            sleepCancelable(100, cancel)
+            waited += 100
+        }
+        if (cancel.get() || Thread.currentThread().isInterrupted) {
+            releaseIfOwned(cd, ex)
+            return
+        }
+        if (!clientConnected.get()) {
+            Log.w(LanAudioBus.TAG, "[lan-audio] no client after 15s, decode aborted")
+            isPlaying.set(false)
+            return
+        }
+        Log.i(LanAudioBus.TAG, "[lan-audio] client ready after ${waited}ms, start decode push")
+        val info = MediaCodec.BufferInfo()
+        var inputDone = false
+        var basePtsUs = -1L
+        var baseWallNs = 0L
+        var lastNotify = System.nanoTime()
+        try {
+            while (!Thread.currentThread().isInterrupted && !cancel.get()) {
+                // seek 串行化：由本线程执行，避免与 dequeue 并发 flush
+                val sk = pendingSeekMs
+                if (sk >= 0) {
+                    pendingSeekMs = -1L
+                    sendFrame(TYPE_FLUSH, sk, ByteArray(0))
+                    cd.flush()
+                    ex.seekTo(sk * 1000, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                    inputDone = false
+                    basePtsUs = -1L
+                    positionMs.set(sk)
+                    LanAudioBus.plugin?.notify("position", sk)
+                    Log.i(LanAudioBus.TAG, "[lan-audio] seek applied to $sk")
+                }
+                if (!isPlaying.get() || cancel.get()) break
+                if (!inputDone) {
+                    val inIdx = cd.dequeueInputBuffer(10_000)
+                    if (inIdx >= 0) {
+                        val ib = cd.getInputBuffer(inIdx)!!
+                        val size = ex.readSampleData(ib, 0)
+                        if (size < 0) {
+                            cd.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            cd.queueInputBuffer(inIdx, 0, size, ex.sampleTime, 0)
+                            ex.advance()
+                        }
+                    }
+                }
+                if (cancel.get()) break
+                val outIdx = cd.dequeueOutputBuffer(info, 10_000)
+                when {
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val of = cd.outputFormat
+                        outSr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        outCh = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        outFloat = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                            of.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT) ==
+                            AudioFormat.ENCODING_PCM_FLOAT
+                        sawFormat = true
+                        sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, outCh))
+                        Log.i(LanAudioBus.TAG, "[lan-audio] format sr=$outSr ch=$outCh float=$outFloat")
+                    }
+                    outIdx >= 0 -> {
+                        if (!cancel.get() && info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) == 0) {
+                            val ob = cd.getOutputBuffer(outIdx)!!
+                            ob.position(info.offset)
+                            ob.limit(info.offset + info.size)
+                            if (!sawFormat) {
+                                val of = cd.outputFormat
+                                outSr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                                outCh = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                                sawFormat = true
+                                sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, outCh))
+                                Log.i(LanAudioBus.TAG, "[lan-audio] format(fallback) sr=$outSr ch=$outCh float=$outFloat")
+                            }
+                            if (basePtsUs < 0) {
+                                basePtsUs = info.presentationTimeUs
+                                baseWallNs = System.nanoTime()
+                            }
+                            // 按 pts 节拍推送，允许超前 ~150ms 填充车机侧抖动缓冲
+                            val ptsAheadMs = (info.presentationTimeUs - basePtsUs) / 1000 -
+                                (System.nanoTime() - baseWallNs) / 1_000_000
+                            if (ptsAheadMs > 150) sleepCancelable(ptsAheadMs - 150, cancel)
+                            if (!cancel.get() && isPlaying.get()) {
+                                val frame = ByteArray(info.size)
+                                ob.get(frame)
+                                sendFrame(TYPE_AUDIO, info.presentationTimeUs / 1000, frame)
+                                positionMs.set(info.presentationTimeUs / 1000)
+                                if (System.nanoTime() - lastNotify > 500_000_000) {
+                                    lastNotify = System.nanoTime()
+                                    LanAudioBus.plugin?.notify("position", positionMs.get())
+                                }
+                            }
+                        }
+                        cd.releaseOutputBuffer(outIdx, false)
+                        if (!cancel.get() && (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            sendFrame(TYPE_EOS, positionMs.get(), ByteArray(0))
+                            isPlaying.set(false)
+                            LanAudioBus.plugin?.notify("completed", null)
+                            Log.i(LanAudioBus.TAG, "[lan-audio] eos at ${positionMs.get()}ms")
+                            break
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            if (!cancel.get()) {
+                Log.e(LanAudioBus.TAG, "[lan-audio] decode loop error", e)
+                isPlaying.set(false)
+                LanAudioBus.plugin?.notify("error", "decode: ${e.message}")
+            }
+        } finally {
+            // 若已被 stopDecodeInternal 放弃所有权（例如阻塞在 readSampleData 超时），由本线程兜底释放
+            if (cancel.get()) {
+                releaseIfOwned(cd, ex)
+            }
+        }
+    }
+
+    private fun releaseIfOwned(cd: MediaCodec, ex: MediaExtractor) {
+        if (codec === cd || extractor === ex) return
+        try { cd.stop() } catch (_: Exception) {}
+        try { cd.release() } catch (_: Exception) {}
+        try { ex.release() } catch (_: Exception) {}
+    }
+
+    // ---- 帧写出 ----
+
+    private fun sendFrame(type: Int, ts: Long, payload: ByteArray, specsOverride: Int = -1): Boolean {
+        val o = out ?: return false
+        synchronized(lock) {
+            try {
+                o.writeShort(0xCA50)
+                o.writeByte(type)
+                o.writeShort(if (specsOverride >= 0) specsOverride else specs(outSr, outFloat, outCh))
+                o.writeInt(ts.toInt())
+                o.writeInt(payload.size)
+                o.write(payload)
+                o.flush()
+                return true
+            } catch (e: Exception) {
+                Log.w(LanAudioBus.TAG, "[lan-audio] send frame failed: ${e.message}")
+                closeClientLocked()
+                return false
+            }
+        }
+    }
+}
