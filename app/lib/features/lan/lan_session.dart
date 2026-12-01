@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -25,6 +26,10 @@ class LanSessionState {
     this.token = '',
     this.testTone = false,
     this.lastError = '',
+    this.serverId = '',
+    this.serverName = '',
+    this.pairedCount = 0,
+    this.autoAccept = true,
   });
 
   final bool serverRunning;
@@ -33,6 +38,13 @@ class LanSessionState {
   final String token;
   final bool testTone;
   final String lastError;
+  /// 本机身份（车机按它记配对）
+  final String serverId;
+  /// 本机展示名（车机弹窗里显示）
+  final String serverName;
+  final int pairedCount;
+  /// 是否自动接受新车机配对（关掉后车机弹框确认会失败）
+  final bool autoAccept;
 
   LanSessionState copyWith({
     bool? serverRunning,
@@ -41,6 +53,10 @@ class LanSessionState {
     String? token,
     bool? testTone,
     String? lastError,
+    String? serverId,
+    String? serverName,
+    int? pairedCount,
+    bool? autoAccept,
   }) =>
       LanSessionState(
         serverRunning: serverRunning ?? this.serverRunning,
@@ -49,6 +65,10 @@ class LanSessionState {
         token: token ?? this.token,
         testTone: testTone ?? this.testTone,
         lastError: lastError ?? this.lastError,
+        serverId: serverId ?? this.serverId,
+        serverName: serverName ?? this.serverName,
+        pairedCount: pairedCount ?? this.pairedCount,
+        autoAccept: autoAccept ?? this.autoAccept,
       );
 }
 
@@ -58,13 +78,17 @@ final lanSessionProvider =
 );
 
 class LanSessionController extends Notifier<LanSessionState> {
-  static const _proto = 1;
+  /// 2：免 token 配对（车机弹框确认后双方各存 secret）
+  static const _proto = 2;
   static const _ctlPort = 9527;
   static const _audioPort = 9528;
+  /// UDP 发现端口：车机广播 overtone.discover，本机单播应答
+  static const _discoverPort = 9529;
 
   LanPlayerPort? _lanPort;
 
   HttpServer? _server;
+  RawDatagramSocket? _discovery;
   WebSocket? _car;
   StreamSubscription<dynamic>? _carSub;
   Timer? _pingTimer;
@@ -74,6 +98,12 @@ class LanSessionController extends Notifier<LanSessionState> {
   int _seq = 0;
   String? _nonce;
   bool _started = false;
+
+  /// 车机按 serverId 记配对，本机按 clientId 记 secret。
+  final Map<String, String> _pairs = <String, String>{};
+  String _serverId = '';
+  String _serverName = '泛音';
+  bool _autoAccept = true;
 
   @override
   LanSessionState build() {
@@ -99,7 +129,8 @@ class LanSessionController extends Notifier<LanSessionState> {
     if (_started) return;
     _started = true;
     try {
-      await _ensureToken();
+      await _ensureToken(); // 旧协议兼容用
+      await _ensureIdentity();
       await LanChannel.instance.invoke('start');
       _server = await HttpServer.bind(InternetAddress.anyIPv4, _ctlPort);
       _server!.listen((req) async {
@@ -117,17 +148,121 @@ class LanSessionController extends Notifier<LanSessionState> {
         }
       });
       state = state.copyWith(serverRunning: true, lastError: '');
+      await _startDiscovery();
       final ips = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
         includeLoopback: false,
         includeLinkLocal: false,
       );
-      debugPrint('[lan-ctl] server on :$_ctlPort token=${state.token} '
+      debugPrint('[lan-ctl] server on :$_ctlPort id=$_serverId name=$_serverName '
+          'paired=${_pairs.length} autoAccept=$_autoAccept '
           'ips=${ips.expand((e) => e.addresses).map((a) => a.address).join(",")}');
     } catch (e) {
       debugPrint('[lan-ctl] start failed: $e');
       state = state.copyWith(serverRunning: false, lastError: '$e');
       _started = false;
+    }
+  }
+
+  /// 本机身份与配对表：serverId 首次生成后固定，pairs 是 clientId → secret。
+  Future<void> _ensureIdentity() async {
+    final ch = LanChannel.instance;
+
+    var sid = await ch.invoke<String>('getServerId') ?? '';
+    if (sid.isEmpty) {
+      sid = sha256
+          .convert(utf8.encode(
+              '${DateTime.now().microsecondsSinceEpoch}-${DateTime.now().hashCode}'))
+          .toString()
+          .substring(0, 16);
+      await ch.invoke('setServerId', sid);
+      debugPrint('[lan-ctl] serverId generated: $sid');
+    }
+    _serverId = sid;
+
+    try {
+      final name = await ch.invoke<String>('getDeviceName');
+      if (name != null && name.isNotEmpty) _serverName = name;
+    } catch (_) {}
+
+    try {
+      final raw = await ch.invoke<String>('getPairs');
+      if (raw != null && raw.isNotEmpty) {
+        final m = jsonDecode(raw);
+        if (m is Map) {
+          _pairs
+            ..clear()
+            ..addAll(m.map((k, v) => MapEntry(k.toString(), v.toString())));
+        }
+      }
+    } catch (e) {
+      debugPrint('[lan-ctl] load pairs failed: $e');
+    }
+
+    try {
+      _autoAccept = await ch.invoke<bool>('getAutoAccept') ?? true;
+    } catch (_) {}
+
+    state = state.copyWith(
+      serverId: _serverId,
+      serverName: _serverName,
+      pairedCount: _pairs.length,
+      autoAccept: _autoAccept,
+    );
+  }
+
+  Future<void> _savePairs() async {
+    try {
+      await LanChannel.instance.invoke('setPairs', jsonEncode(_pairs));
+    } catch (e) {
+      debugPrint('[lan-ctl] save pairs failed: $e');
+    }
+    state = state.copyWith(pairedCount: _pairs.length);
+  }
+
+  /// 解除某台车机的配对（车机侧下次会重新弹框确认）。
+  Future<void> removePair(String clientId) async {
+    _pairs.remove(clientId);
+    await _savePairs();
+  }
+
+  Future<void> setAutoAccept(bool v) async {
+    _autoAccept = v;
+    state = state.copyWith(autoAccept: v);
+    await LanChannel.instance.invoke('setAutoAccept', v);
+  }
+
+  // ---- UDP 发现应答 ----
+
+  Future<void> _startDiscovery() async {
+    if (_discovery != null) return;
+    try {
+      final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, _discoverPort);
+      s.broadcastEnabled = true;
+      s.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final dg = s.receive();
+        if (dg == null) return;
+        try {
+          final msg = jsonDecode(utf8.decode(dg.data));
+          if (msg is! Map || msg['t'] != 'overtone.discover') return;
+          final reply = jsonEncode({
+            't': 'overtone.here',
+            'proto': _proto,
+            'serverId': _serverId,
+            'name': _serverName,
+            'ctlPort': _ctlPort,
+          });
+          s.send(utf8.encode(reply), dg.address, dg.port);
+          debugPrint('[lan-ctl] discover from ${dg.address.address}, replied');
+        } catch (e) {
+          debugPrint('[lan-ctl] bad discover packet: $e');
+        }
+      });
+      _discovery = s;
+      debugPrint('[lan-ctl] discovery listening on :$_discoverPort');
+    } catch (e) {
+      debugPrint('[lan-ctl] discovery bind failed: $e');
     }
   }
 
@@ -154,7 +289,12 @@ class LanSessionController extends Notifier<LanSessionState> {
     _car = ws;
     _nonce = DateTime.now().microsecondsSinceEpoch.toRadixString(16) +
         (DateTime.now().hashCode.toRadixString(16));
-    _send('challenge', {'nonce': _nonce});
+    _send('challenge', {
+      'nonce': _nonce,
+      'proto': _proto,
+      'serverId': _serverId,
+      'name': _serverName,
+    });
     debugPrint('[lan-ctl] car socket open, challenge sent');
     _carSub = ws.listen((data) {
       try {
@@ -193,6 +333,8 @@ class LanSessionController extends Notifier<LanSessionState> {
 
   Future<void> _teardown() async {
     await _dropCar();
+    _discovery?.close();
+    _discovery = null;
     _server?.close();
     _server = null;
     _started = false;
@@ -204,6 +346,8 @@ class LanSessionController extends Notifier<LanSessionState> {
     switch (type) {
       case 'hello':
         await _onHello(data);
+      case 'pair_req':
+        await _onPairReq(data);
       case 'snapshot_req':
         if (_carConnected) _sendSnapshot();
       case 'ping':
@@ -257,33 +401,88 @@ class LanSessionController extends Notifier<LanSessionState> {
   }
 
   Future<void> _onHello(Map<String, dynamic> data) async {
-    if ((data['proto'] as num?)?.toInt() != _proto) {
-      _send('hello_nak', {'reason': 'proto mismatch'});
-      await _onCarGone();
-      return;
-    }
+    final proto = (data['proto'] as num?)?.toInt() ?? 1;
     final hash = data['tokenHash'] as String? ?? '';
-    final expect = sha256.convert(utf8.encode('${state.token}$_nonce')).toString();
+
+    String expect;
+    if (proto >= 2) {
+      // v2：clientId 对应的 per-car secret
+      final cid = data['clientId'] as String? ?? '';
+      final secret = _pairs[cid];
+      if (secret == null || secret.isEmpty) {
+        debugPrint('[lan-ctl] hello from unpaired client: $cid');
+        _send('hello_nak', {'reason': 'not_paired'});
+        await _onCarGone();
+        return;
+      }
+      expect = sha256.convert(utf8.encode('$secret$_nonce')).toString();
+    } else {
+      // v1 兼容：全局 token
+      expect = sha256.convert(utf8.encode('${state.token}$_nonce')).toString();
+    }
+
     if (hash != expect) {
       debugPrint('[lan-ctl] auth failed');
       _send('hello_nak', {'reason': 'auth'});
       await _onCarGone();
       return;
     }
-    // 先把 LanPlayerPort 挂进引擎路由（下一次加载切车机渲染），打开音频通道
-    // 准入，再回 hello_ack（避免车机抢先连 TCP 被拒）
-    globalRouting?.setLan(_lanPort ??= LanPlayerPort());
-    await LanChannel.instance.invoke('setSessionActive', true);
-    _send('hello_ack', {
+    await _becomeReady(data['device'] as String? ?? 'car', ack: true);
+  }
+
+  /// 车机首次连接请求配对：默认自动接受（热点场景无人值守），
+  /// 关掉「自动接受新设备」后会回 pair_nak，车机侧显示失败。
+  Future<void> _onPairReq(Map<String, dynamic> data) async {
+    final cid = data['clientId'] as String? ?? '';
+    final name = data['name'] as String? ?? '车机';
+    if (cid.isEmpty) {
+      _send('pair_nak', {'reason': 'bad_client'});
+      await _onCarGone();
+      return;
+    }
+    if (!_autoAccept) {
+      debugPrint('[lan-ctl] pair_req rejected (auto accept off): $name');
+      _send('pair_nak', {'reason': 'auto_accept_off'});
+      await _onCarGone();
+      return;
+    }
+    final secret = _randomSecret();
+    _pairs[cid] = secret;
+    await _savePairs();
+    _send('pair_ok', {
       'proto': _proto,
-      'device': 'overtone',
+      'serverId': _serverId,
+      'name': _serverName,
+      'secret': secret,
       'audioPort': _audioPort,
     });
-    state = state.copyWith(
-      carConnected: true,
-      carDevice: data['device'] as String? ?? 'car',
-    );
-    debugPrint('[lan-ctl] car connected: ${state.carDevice}');
+    debugPrint('[lan-ctl] paired with $name ($cid)');
+    await _becomeReady(name, ack: false);
+  }
+
+  String _randomSecret() {
+    final r = Random.secure();
+    return List<int>.generate(16, (_) => r.nextInt(256))
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
+  /// 认证通过后的统一入口：挂车机渲染端口、开音频通道、起心跳。
+  Future<void> _becomeReady(String device, {required bool ack}) async {
+    // 先把 LanPlayerPort 挂进引擎路由（下一次加载切车机渲染）
+    globalRouting?.setLan(_lanPort ??= LanPlayerPort());
+    await LanChannel.instance.invoke('setSessionActive', true);
+    if (ack) {
+      _send('hello_ack', {
+        'proto': _proto,
+        'device': 'overtone',
+        'audioPort': _audioPort,
+        'serverId': _serverId,
+        'name': _serverName,
+      });
+    }
+    state = state.copyWith(carConnected: true, carDevice: device);
+    debugPrint('[lan-ctl] car connected: $device');
     _lastPong = DateTime.now();
     _pingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_carConnected) _send('ping', {});

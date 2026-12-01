@@ -45,10 +45,16 @@ app/test_out.json
 # Local scratch (screenshots / probes)
 .u1s1/
 .qoder-credits/
+.qoder-input-images/
+.loomy-attachments/
+.security/
 .ui-review/
 app/flutter_*.png
 app/.rhine_demo_run.log
 app/tool/**/.dart_tool/
+
+# 本地打出的分发包（构建产物，不入库）
+/dist/
 
 # Local assistant state / review screenshots (never commit)
 .zcode/

@@ -26,6 +26,7 @@ import '../../shared/widgets/smooth_scroll.dart';
 import '../desktop_lyric/android_overlay/android_overlay_bridge.dart';
 import '../desktop_lyric/android_overlay/android_overlay_host.dart';
 import '../desktop_lyric/desktop_lyric_bridge.dart';
+import '../lan/lan_session.dart';
 import '../profile/source_account.dart';
 import 'settings_controller.dart';
 import 'package:overtone/l10n/l10n.dart';
@@ -476,6 +477,10 @@ class SettingsPage extends ConsumerWidget {
                       : null,
                 ),
               ],
+            ),
+            _Section(
+              title: '车机互联',
+              children: const [_LanInteropTile()],
             ),
             _Section(
               title: context.l10n.tiaoShi,
@@ -970,6 +975,30 @@ class _CrashLogEntryState extends State<_CrashLogEntry> {
       subtitle: Text(context.l10n.kuangJiaYuanShengWeiBuHuoCuoWu(_summary), style: theme.caption),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => showCrashLogDialog(context),
+    );
+  }
+}
+
+/// 车机互联：自动接受新设备开关（docs/14 续作）。
+/// 关闭后车机首次配对会被拒，已有配对的自动连接不受影响。
+class _LanInteropTile extends ConsumerWidget {
+  const _LanInteropTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = OvertoneTheme.of(context);
+    final lan = ref.watch(lanSessionProvider);
+    return SwitchListTile(
+      secondary: Icon(Icons.directions_car_outlined, color: theme.textSecondary),
+      title: Text('自动接受新设备', style: theme.body),
+      subtitle: Text(
+        lan.serverRunning
+            ? '已配对 ${lan.pairedCount} 台 · 本机「${lan.serverName}」'
+            : '服务未运行',
+        style: theme.caption,
+      ),
+      value: lan.autoAccept,
+      onChanged: (v) => ref.read(lanSessionProvider.notifier).setAutoAccept(v),
     );
   }
 }

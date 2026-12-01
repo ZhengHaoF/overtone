@@ -114,6 +114,40 @@ class LanAudioPlugin private constructor(private val appContext: Context) {
                     .edit().putString("token", t).apply()
                 result.success(true)
             }
+            // ---- v2 配对：serverId + 已配对车机列表 + 自动接受开关 ----
+            "getServerId" -> {
+                val sp = appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                result.success(sp.getString("serverId", ""))
+            }
+            "setServerId" -> {
+                val v = call.arguments as? String ?: ""
+                appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                    .edit().putString("serverId", v).apply()
+                result.success(true)
+            }
+            "getPairs" -> {
+                val sp = appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                result.success(sp.getString("pairs", "{}"))
+            }
+            "setPairs" -> {
+                val v = call.arguments as? String ?: "{}"
+                appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                    .edit().putString("pairs", v).apply()
+                result.success(true)
+            }
+            "getAutoAccept" -> {
+                val sp = appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                result.success(sp.getBoolean("autoAccept", true))
+            }
+            "setAutoAccept" -> {
+                val v = call.arguments as? Boolean ?: true
+                appContext.getSharedPreferences("lan_prefs", Context.MODE_PRIVATE)
+                    .edit().putBoolean("autoAccept", v).apply()
+                result.success(true)
+            }
+            "getDeviceName" -> {
+                result.success(android.os.Build.MODEL ?: "Android")
+            }
             "setSessionActive" -> {
                 val active = call.arguments as? Boolean ?: false
                 LanAudioBus.withService { it.setSessionActive(active) }
