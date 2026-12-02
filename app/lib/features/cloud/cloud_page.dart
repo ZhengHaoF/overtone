@@ -45,7 +45,10 @@ class _CloudPageState extends ConsumerState<CloudPage> {
   int _total = 0;
   int _page = 0;
   bool _hasMore = false;
-  bool _loading = false;
+
+  /// 首屏先按「加载中」起手：进页第一帧就是骨架，不能先闪一下「云盘暂无歌曲」
+  /// 再等接口回来换列表（`_load` 在首帧后才跑，默认 false 会漏出一帧空态）。
+  bool _loading = true;
   bool _loadingMore = false;
   bool _resolvingRest = false;
   bool _deleting = false;
@@ -598,7 +601,7 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                 onChanged: (v) => setState(() => _searchQuery = v),
               ),
             ),
-            if (displayed.isNotEmpty || _loading)
+            if (displayed.isNotEmpty || (_loading && _tracks.isNotEmpty))
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   OvertoneSpacing.lg,
