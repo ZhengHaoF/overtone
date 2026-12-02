@@ -1181,6 +1181,11 @@ class PlayerController extends Notifier<PlayerState> {
   /// Resolve + load the current track into the engine (cold start / failed source).
   Future<void> reloadCurrent() => _reloadCurrent();
 
+  /// 车机连上时把“已经在播”的曲目迁到 LAN 渲染：重取地址重新加载，
+  /// 保留当前位置与播放意图（缺省加载会把游标归零）。
+  Future<void> reloadCurrentForLanTakeover() =>
+      _reloadCurrent(preservePlayback: true);
+
   /// 播放页/歌词页打开时补拉：当前曲有 hash 但尚未拿到歌词结论则请求。
   ///
   /// [retryIfEmpty]：UI 主动打开时置 true，允许对「空结论」再试一次

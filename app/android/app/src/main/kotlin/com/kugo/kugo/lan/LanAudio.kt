@@ -160,11 +160,13 @@ class LanAudioPlugin private constructor(private val appContext: Context) {
                     ?.mapKeys { it.key.toString() }?.mapValues { it.value.toString() }
                     ?: emptyMap()
                 val play = map["play"] as? Boolean ?: true
+                // Dart 传的曲目标识：EOS 回传时用它判断“这一条是不是当前曲目”
+                val trackKey = map["trackKey"] as? String ?: ""
                 if (source.isEmpty()) {
                     result.error("bad_args", "source empty", null)
                     return
                 }
-                LanAudioBus.withService { it.load(source, headers, play) }
+                LanAudioBus.withService { it.load(source, headers, play, trackKey) }
                 result.success(true)
             }
             "play" -> { LanAudioBus.withService { it.play() }; result.success(true) }
@@ -241,8 +243,12 @@ class LanAudioService : Service() {
     // 对 Dart 暴露的状态
     val loaded = AtomicBoolean(false)
     val isPlaying = AtomicBoolean(false)
+    /** “应该出声”的用户意图：车机掉线时 isPlaying 会停，但它保留，重连据此续播。 */
+    private val desiredPlaying = AtomicBoolean(false)
     val positionMs = AtomicLong(0L)
     val durationMs = AtomicLong(0L)
+    /** Dart 在当前 load 里传下来的曲目标识，EOS 时原样回传，供 Dart 判断这条是不是当前曲目。 */
+    private val loadedKey = java.util.concurrent.atomic.AtomicReference("")
     val clientConnected = AtomicBoolean(false)
 
     // 解码器状态（仅 cmdHandler 线程访问；decodeLoop 除外）
@@ -346,7 +352,17 @@ class LanAudioService : Service() {
                         if (sawFormat && loaded.get() && !toneOn) {
                             sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, outCh))
                         }
-                        if (toneOn || (loaded.get() && isPlaying.get())) startPush()
+                        when {
+                            toneOn -> startPush()
+                            // 断线前在播：从冻结的断点继续（codec/extractor 未释放）
+                            desiredPlaying.get() && loaded.get() -> {
+                                isPlaying.set(true)
+                                startPush()
+                                Log.i(LanAudioBus.TAG,
+                                    "[lan-audio] client reconnected, resume from ${positionMs.get()}ms")
+                                LanAudioBus.plugin?.notify("car_back", positionMs.get())
+                            }
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -373,21 +389,50 @@ class LanAudioService : Service() {
     fun setSessionActive(active: Boolean) {
         sessionActive.set(active)
         Log.i(LanAudioBus.TAG, "[lan-audio] sessionActive=$active")
-        if (!active) closeClient()
+        if (!active) {
+            // 车机没了就停，不再按墙钟空放整首歌；解码位置/解码器保留，重连续播
+            freezeForClientLoss(notifyDart = false)
+            closeClient()
+        }
     }
 
-    fun load(source: String, headers: Map<String, String>, play: Boolean) {
-        onHandler { startDecode(source, headers, play) }
+    /**
+     * 车机断开（WS 掉线或音频 socket 写失败）：把 isPlaying 落下、停在当前样本。
+     * 不释放 codec/extractor、不 seek，重连时 startPush 会从断点继续。
+     * [notifyDart] 用于 native 先发现掉线的场景（无线闪断没有 FIN），让 Dart 也暂停 UI。
+     */
+    private fun freezeForClientLoss(notifyDart: Boolean) {
+        if (!isPlaying.getAndSet(false)) return
+        desiredPlaying.set(true)
+        Log.i(LanAudioBus.TAG, "[lan-audio] client lost, frozen at ${positionMs.get()}ms")
+        if (notifyDart) LanAudioBus.plugin?.notify("car_lost", positionMs.get())
+    }
+
+    fun load(
+        source: String,
+        headers: Map<String, String>,
+        play: Boolean,
+        trackKey: String = "",
+    ) {
+        onHandler {
+            loadedKey.set(trackKey)
+            startDecode(source, headers, play)
+        }
     }
 
     fun play() {
         onHandler {
-            if (loaded.get()) startPush()
+            if (loaded.get()) {
+                desiredPlaying.set(true)
+                isPlaying.set(true)
+                startPush()
+            }
         }
     }
 
     fun pause() {
         onHandler {
+            desiredPlaying.set(false)
             if (isPlaying.getAndSet(false)) {
                 sendFrame(TYPE_FLUSH, positionMs.get(), ByteArray(0))
                 Log.i(LanAudioBus.TAG, "[lan-audio] paused, flush sent")
@@ -397,6 +442,7 @@ class LanAudioService : Service() {
 
     fun stopTrack() {
         onHandler {
+            desiredPlaying.set(false)
             sendFrame(TYPE_EOS, positionMs.get(), ByteArray(0))
             stopDecodeInternal()
         }
@@ -412,6 +458,7 @@ class LanAudioService : Service() {
         onHandler {
             toneOn = on
             toneFreq = freq
+            desiredPlaying.set(false)
             if (on) {
                 stopDecodeInternal()
                 startPush()
@@ -435,6 +482,7 @@ class LanAudioService : Service() {
             sendFrame(TYPE_FLUSH, 0L, ByteArray(0))
         }
         positionMs.set(0L)
+        desiredPlaying.set(play)
         try {
             val ex = MediaExtractor()
             if (source.startsWith("/")) {
@@ -679,7 +727,9 @@ class LanAudioService : Service() {
                         if (!cancel.get() && (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                             sendFrame(TYPE_EOS, positionMs.get(), ByteArray(0))
                             isPlaying.set(false)
-                            LanAudioBus.plugin?.notify("completed", null)
+                            desiredPlaying.set(false)
+                            // 带上曲目标识：Dart 侧据此丢弃“旧曲目播完”的迟到 EOS
+                            LanAudioBus.plugin?.notify("completed", loadedKey.get())
                             Log.i(LanAudioBus.TAG, "[lan-audio] eos at ${positionMs.get()}ms")
                             break
                         }
@@ -710,7 +760,12 @@ class LanAudioService : Service() {
     // ---- 帧写出 ----
 
     private fun sendFrame(type: Int, ts: Long, payload: ByteArray, specsOverride: Int = -1): Boolean {
-        val o = out ?: return false
+        // 没有音频客户端（车机连上了控制通道但 9528 不通）时也要冻结，否则解码照样按墙钟往前跑，
+        // 等音频真正连上时接到的就是一条跑掉的的时间轴。FLUSH/EOS 这类收尾帧不触发，避免把用户主动暂停当成掉线。
+        val o = out ?: run {
+            if (type == TYPE_AUDIO || type == TYPE_FORMAT) freezeForClientLoss(notifyDart = sessionActive.get())
+            return false
+        }
         synchronized(lock) {
             try {
                 o.writeShort(0xCA50)
@@ -724,6 +779,8 @@ class LanAudioService : Service() {
             } catch (e: Exception) {
                 Log.w(LanAudioBus.TAG, "[lan-audio] send frame failed: ${e.message}")
                 closeClientLocked()
+                // native 先发现掉线（无线闪断/车机断电没有 FIN）：立刻冻结并通知 Dart
+                freezeForClientLoss(notifyDart = sessionActive.get())
                 return false
             }
         }

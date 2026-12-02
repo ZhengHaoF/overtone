@@ -98,6 +98,8 @@ class LanSessionController extends Notifier<LanSessionState> {
   int _seq = 0;
   String? _nonce;
   bool _started = false;
+  /// 掉线时自动暂停过播放，重连后回到断点继续。
+  bool _resumeAfterCarLoss = false;
 
   /// 车机按 serverId 记配对，本机按 clientId 记 secret。
   final Map<String, String> _pairs = <String, String>{};
@@ -116,7 +118,22 @@ class LanSessionController extends Notifier<LanSessionState> {
       if (trackChanged) _pushMetadata();
     });
     ref.onDispose(_teardown);
+    // native 侧先发现音频链路断了（无线闪断没有 FIN），同步把手机播放停掉
+    LanChannel.instance.addListener(_onNativeEvent);
     return const LanSessionState();
+  }
+
+  void _onNativeEvent(String method, dynamic args) {
+    if (method == 'car_lost') _pauseForCarLoss('native audio socket closed');
+  }
+
+  /// 车机掉线：手机停止播放（停在当前位置），并标记重连后从断点续播。
+  void _pauseForCarLoss(String why) {
+    final player = ref.read(playerControllerProvider);
+    if (!player.isPlaying) return;
+    debugPrint('[lan-ctl] pause playback: car lost ($why)');
+    _resumeAfterCarLoss = true;
+    ref.read(playerControllerProvider.notifier).togglePlay();
   }
 
   bool get _carConnected {
@@ -327,11 +344,13 @@ class LanSessionController extends Notifier<LanSessionState> {
       if (_car != null) debugPrint('[lan-ctl] car socket closed (handshake)');
     } else {
       debugPrint('[lan-ctl] car disconnected');
+      _pauseForCarLoss('ws closed');
     }
     await _dropCar();
   }
 
   Future<void> _teardown() async {
+    LanChannel.instance.removeListener(_onNativeEvent);
     await _dropCar();
     _discovery?.close();
     _discovery = null;
@@ -379,6 +398,7 @@ class LanSessionController extends Notifier<LanSessionState> {
             'source': src,
             'headers': const <String, String>{},
             'play': true,
+            'trackKey': src,
           });
           final lyrics = (data['lyrics'] as List?)
               ?.map((l) => (l as Map).map((k, v) => MapEntry(k.toString(), v)))
@@ -483,6 +503,40 @@ class LanSessionController extends Notifier<LanSessionState> {
     }
     state = state.copyWith(carConnected: true, carDevice: device);
     debugPrint('[lan-ctl] car connected: $device');
+    // 曲目/进度的唯一权威是 Dart 的 PlayerController.current。每次握手成功都按当前曲目
+    // 重新对齐 native 解码轴：不管路由此前是否已经是 LAN、也不管此刻是否在播。
+    // 否则“断开期间手机切了歌”时，车机元数据来自 Dart、PCM 却还是 native 里那条旧曲目。
+    final routing = globalRouting;
+    final lanPort = _lanPort;
+    final player = ref.read(playerControllerProvider);
+    if (routing != null && lanPort != null && player.current != null) {
+      final cur = player.current!;
+      debugPrint(
+          '[lan-ctl] align on ready: reload "${cur.name}" '
+          '@${player.positionMs}ms '
+          'playing=${player.isPlaying}');
+      unawaited(
+        ref
+            .read(playerControllerProvider.notifier)
+            .reloadCurrentForLanTakeover()
+            .catchError((Object e) {
+          debugPrint('[lan-ctl] align reload failed: $e');
+        }),
+      );
+    }
+    if (_resumeAfterCarLoss) {
+      _resumeAfterCarLoss = false;
+      // 等车机建好 AudioTrack 管线再恢复，避免一上来就 underrun
+      Future<void>.delayed(const Duration(milliseconds: 400), () {
+        try {
+          final player = ref.read(playerControllerProvider);
+          if (!player.isPlaying && player.current != null) {
+            debugPrint('[lan-ctl] resume playback from breakpoint');
+            ref.read(playerControllerProvider.notifier).togglePlay();
+          }
+        } catch (_) {}
+      });
+    }
     _lastPong = DateTime.now();
     _pingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_carConnected) _send('ping', {});
