@@ -240,6 +240,13 @@ class LanAudioService : Service() {
     // 会话有效性（WS 校验通过后由 Dart 打开）
     private val sessionActive = AtomicBoolean(false)
 
+    /**
+     * 会话期间持一把 PARTIAL_WAKE_LOCK：手机暂停播放又切后台时，系统本来没有音频在跑，
+     * CPU 一睡，Dart 的心跳定时器和 9527 监听都会哑掉，车机就判掉线。持锁能把这段
+     * 「不该睡」的时间撑住（厂商的「后台冻结」仍需用户在系统里加白名单）。
+     */
+    private var sessionWakeLock: android.os.PowerManager.WakeLock? = null
+
     // 对 Dart 暴露的状态
     val loaded = AtomicBoolean(false)
     val isPlaying = AtomicBoolean(false)
@@ -286,6 +293,7 @@ class LanAudioService : Service() {
     override fun onDestroy() {
         LanAudioBus.onServiceDestroyed()
         sessionActive.set(false)
+        releaseSessionWakeLock()
         stopDecodeInternal()
         closeClient()
         try { server?.close() } catch (_: Exception) {}
@@ -389,11 +397,40 @@ class LanAudioService : Service() {
     fun setSessionActive(active: Boolean) {
         sessionActive.set(active)
         Log.i(LanAudioBus.TAG, "[lan-audio] sessionActive=$active")
-        if (!active) {
+        if (active) {
+            acquireSessionWakeLock()
+        } else {
+            releaseSessionWakeLock()
             // 车机没了就停，不再按墙钟空放整首歌；解码位置/解码器保留，重连续播
             freezeForClientLoss(notifyDart = false)
             closeClient()
         }
+    }
+
+    private fun acquireSessionWakeLock() {
+        if (sessionWakeLock?.isHeld == true) return
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            sessionWakeLock = pm.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                "overtone:lan-session",
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            Log.i(LanAudioBus.TAG, "[lan-audio] session wakelock acquired")
+        } catch (e: Exception) {
+            Log.w(LanAudioBus.TAG, "[lan-audio] acquire wakelock failed: ${e.message}")
+        }
+    }
+
+    private fun releaseSessionWakeLock() {
+        try {
+            sessionWakeLock?.let { if (it.isHeld) it.release() }
+        } catch (e: Exception) {
+            Log.w(LanAudioBus.TAG, "[lan-audio] release wakelock failed: ${e.message}")
+        }
+        sessionWakeLock = null
     }
 
     /**
