@@ -591,6 +591,7 @@ class _DockNavBar extends StatelessWidget {
     );
 
     // 玻璃皮肤：Dock 做成悬浮胶囊（薄档），底部留出氛围底呼吸位。
+    // 高度对齐迷你播放条（内容 54 + 上下留白 = 62），Dock 不再比它高一截。
     if (skin.isGlass) {
       return SafeArea(
         top: false,
@@ -599,7 +600,7 @@ class _DockNavBar extends StatelessWidget {
           tier: GlassTier.thin,
           radius: 24,
           padding: EdgeInsets.zero,
-          child: SizedBox(height: 64, child: items),
+          child: SizedBox(height: 54, child: items),
         ),
       );
     }
@@ -617,8 +618,10 @@ class _DockNavBar extends StatelessWidget {
               )
             : null,
       ),
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-      child: SafeArea(top: false, child: SizedBox(height: 64, child: items)),
+      // 整条高度 = 54 + 8 = 62，与迷你播放条同高（64 → 54 的收紧只动垂直留白，
+      // 图标 24 / 文字 10 的字号与选中缩放都没变）。
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      child: SafeArea(top: false, child: SizedBox(height: 54, child: items)),
     );
   }
 }
