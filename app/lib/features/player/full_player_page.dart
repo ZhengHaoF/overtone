@@ -1866,7 +1866,12 @@ class _CollapsedPlayerBodyState extends State<_CollapsedPlayerBody> {
                     ),
                     child: Column(
                       children: [
-                        _TrackMetaRow(track: widget.track, height: metaH),
+                        // 音质徽标已挪到时间行中间，这里只留 VIP 与次级入口。
+                        _TrackMetaRow(
+                          track: widget.track,
+                          height: metaH,
+                          showQuality: false,
+                        ),
                         if (showError)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
@@ -1950,19 +1955,37 @@ class _CollapsedPlayerBodyState extends State<_CollapsedPlayerBody> {
                                         horizontal: 12,
                                       ),
                                       child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
                                         children: [
-                                          Text(
-                                            format(shownMs),
-                                            style: theme.caption.copyWith(
-                                              height: 1.2,
+                                          // 左：已播时间（固定宽度，避免左右
+                                          // 数字位数不同时把中缝的「音质」挤偏）。
+                                          SizedBox(
+                                            width: 64,
+                                            child: Text(
+                                              format(shownMs),
+                                              textAlign: TextAlign.left,
+                                              style: theme.caption.copyWith(
+                                                height: 1.2,
+                                              ),
                                             ),
                                           ),
-                                          Text(
-                                            '-${format(duration - shownMs)}',
-                                            style: theme.caption.copyWith(
-                                              height: 1.2,
+                                          // 中：音质（纯文字，点击仍开音质面板），
+                                          // 对齐网易云把音质放在进度条正下方的层级。
+                                          Expanded(
+                                            child: Center(
+                                              child: _PlayQualityText(
+                                                track: widget.track,
+                                              ),
+                                            ),
+                                          ),
+                                          // 右：整首总时长（原来这里是剩余时间）。
+                                          SizedBox(
+                                            width: 64,
+                                            child: Text(
+                                              format(duration),
+                                              textAlign: TextAlign.right,
+                                              style: theme.caption.copyWith(
+                                                height: 1.2,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -2406,10 +2429,17 @@ class _SkinTrackMeta extends StatelessWidget {
 }
 
 class _TrackMetaRow extends StatelessWidget {
-  const _TrackMetaRow({required this.track, required this.height});
+  const _TrackMetaRow({
+    required this.track,
+    required this.height,
+    this.showQuality = true,
+  });
 
   final Track track;
   final double height;
+
+  /// 手机播放页的曲名行不再放音质徽标（挪到时间行中间当文字）。
+  final bool showQuality;
 
   @override
   Widget build(BuildContext context) {
@@ -2457,7 +2487,7 @@ class _TrackMetaRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _PlayerQualityChip(track: track),
+              _PlayerQualityChip(track: track, showQuality: showQuality),
             ],
           ),
         ),
@@ -2528,12 +2558,20 @@ class _PlayerErrorNotice extends StatelessWidget {
 
 /// 播放页音质区域：VIP 与实际音质并排展示；音质 chip 可点切换。
 class _PlayerQualityChip extends ConsumerWidget {
-  const _PlayerQualityChip({required this.track, this.compact = false});
+  const _PlayerQualityChip({
+    required this.track,
+    this.compact = false,
+    this.showQuality = true,
+  });
 
   final Track track;
 
   /// 窄屏顶栏只保留 VIP / 音质徽标，隐藏倍速、桌面歌词等次级入口。
   final bool compact;
+
+  /// 音质徽标是否就地显示。手机播放页把音质挪到进度条下方的时间行中间
+  /// （纯文字，对齐网易云的信息层级），这里只保留 VIP 与几个次级入口。
+  final bool showQuality;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2550,29 +2588,30 @@ class _PlayerQualityChip extends ConsumerWidget {
           const QualityBadge(label: 'VIP', solid: true),
           const SizedBox(width: 4),
         ],
-        InkWell(
-          borderRadius: BorderRadius.circular(OvertoneRadius.small),
-          onTap: () => showQualitySheet(context, ref),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                QualityBadge(
-                  label: quality.badge,
-                  solid:
-                      quality == AppQuality.sq || quality == AppQuality.hiRes,
-                ),
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.unfold_more_rounded,
-                  size: 14,
-                  color: theme.textSecondary,
-                ),
-              ],
+        if (showQuality)
+          InkWell(
+            borderRadius: BorderRadius.circular(OvertoneRadius.small),
+            onTap: () => showQualitySheet(context, ref),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  QualityBadge(
+                    label: quality.badge,
+                    solid:
+                        quality == AppQuality.sq || quality == AppQuality.hiRes,
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.unfold_more_rounded,
+                    size: 14,
+                    color: theme.textSecondary,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
         const SizedBox(width: 4),
         if (!compact) ...[
           const SpeedChip(),
@@ -2583,6 +2622,46 @@ class _PlayerQualityChip extends ConsumerWidget {
           LyricOffsetButton(trackKey: track.identityKey),
         ],
       ],
+    );
+  }
+}
+
+/// 手机播放页时间行中间的音质文字（点击仍打开音质面板）。
+///
+/// 对齐网易云的信息层级：进度条下方一行 = 已播时间 / 音质 / 总时长，
+/// 音质不再以 SD/HQ 徽标出现在曲名右侧。
+class _PlayQualityText extends ConsumerWidget {
+  const _PlayQualityText({required this.track});
+
+  final Track track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = OvertoneTheme.of(context);
+    final player = ref.watch(playerControllerProvider);
+    final preferred = ref.watch(settingsControllerProvider).quality;
+    final quality = player.resolvedQuality ?? preferred;
+    // 中文按网易云的口径「标准音质 / 高品音质 / 无损音质」；其它语言直接用
+    // 档位名（音质后缀在英文里会读成 "Standard audio quality" 太冗长）。
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final label = quality == AppQuality.hiRes
+        ? 'Hi-Res'
+        : isZh
+        ? '${quality.label}音质'
+        : quality.label;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(OvertoneRadius.small),
+      onTap: () => showQualitySheet(context, ref),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.caption.copyWith(height: 1.2),
+        ),
+      ),
     );
   }
 }
