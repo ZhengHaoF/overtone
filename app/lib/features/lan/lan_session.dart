@@ -509,33 +509,46 @@ class LanSessionController extends Notifier<LanSessionState> {
     final routing = globalRouting;
     final lanPort = _lanPort;
     final player = ref.read(playerControllerProvider);
+    Future<void>? align;
     if (routing != null && lanPort != null && player.current != null) {
       final cur = player.current!;
       debugPrint(
           '[lan-ctl] align on ready: reload "${cur.name}" '
           '@${player.positionMs}ms '
           'playing=${player.isPlaying}');
-      unawaited(
-        ref
-            .read(playerControllerProvider.notifier)
-            .reloadCurrentForLanTakeover()
-            .catchError((Object e) {
-          debugPrint('[lan-ctl] align reload failed: $e');
-        }),
-      );
+      align = ref
+          .read(playerControllerProvider.notifier)
+          .reloadCurrentForLanTakeover()
+          .catchError((Object e) {
+        debugPrint('[lan-ctl] align reload failed: $e');
+      });
+      unawaited(align);
     }
-    if (_resumeAfterCarLoss) {
-      _resumeAfterCarLoss = false;
+
+    void resumePlayback() {
       // 等车机建好 AudioTrack 管线再恢复，避免一上来就 underrun
       Future<void>.delayed(const Duration(milliseconds: 400), () {
         try {
-          final player = ref.read(playerControllerProvider);
-          if (!player.isPlaying && player.current != null) {
+          final p = ref.read(playerControllerProvider);
+          if (!p.isPlaying && p.current != null) {
             debugPrint('[lan-ctl] resume playback from breakpoint');
             ref.read(playerControllerProvider.notifier).togglePlay();
           }
         } catch (_) {}
       });
+    }
+
+    if (_resumeAfterCarLoss) {
+      _resumeAfterCarLoss = false;
+      if (align != null) {
+        // 必须在对齐 load 完成之后再恢复：load 期间 isPlaying 一定是 false，
+        // 提前 togglePlay 会和随后的 load 互相打断，最后停在暂停态（车机 flush at 0）。
+        unawaited(align.then((_) => resumePlayback()).catchError((Object e) {
+          debugPrint('[lan-ctl] resume after align failed: $e');
+        }));
+      } else {
+        resumePlayback();
+      }
     }
     _lastPong = DateTime.now();
     _pingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
