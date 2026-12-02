@@ -69,7 +69,16 @@ class RoutingAudioPort implements AudioPlayerPort {
     bool play = true,
     double speed = 1.0,
   }) async {
-    _owner = _route();
+    final next = _route();
+    final prev = _owner;
+    _owner = next;
+    if (!identical(prev, next)) {
+      // 换渲染端时旧引擎必须停：只是把 owner 换成 LAN 的话，本地播放器会继续
+      // 出声（车机这边也加载了同一首），听起来像「两边都在放、车机却显示暂停」。
+      try {
+        await prev.stop();
+      } catch (_) {}
+    }
     await _owner.playUrl(url, headers: headers, play: play, speed: speed);
   }
 

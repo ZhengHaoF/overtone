@@ -1021,11 +1021,10 @@ class PlayerController extends Notifier<PlayerState> {
         if (!_isCurrentLoad(seq)) return false;
         rethrow;
       } finally {
-        if (!_isCurrentLoad(seq)) {
-          try {
-            await _engine.pause();
-          } catch (_) {}
-        }
+        // 被更新的请求顶掉时不要在这里 pause：engine 是共享的，新请求（比如
+        // 用户此刻按下的播放/换歌）已经把引擎指向了它自己的那份 load。这里再
+        // pause 会把它刚起的播打停——车机表现为停在 0 秒不动、手机本地却还在
+        // 出声（老的本地引擎没被接管）。旧请求只需要放弃自己的后续动作。
       }
     }
 
