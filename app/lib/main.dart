@@ -112,6 +112,9 @@ Future<Widget> _bootApp(List<String> args) async {
       unawaited(container.read(lanSessionProvider.notifier).start());
     }
 
+    // 跟随系统深浅色时，系统切暗/切亮不会改设置，得自己盯着通知系统色。
+    WidgetsBinding.instance.addObserver(_SystemBrightnessObserver(container));
+
     // Pipe Dio interceptor logs into Riverpod network log list.
     void sink(NetworkLog log) {
       container.read(networkLogProvider.notifier).addLog(log);
@@ -221,5 +224,25 @@ Future<void> _startMediaSession(
       LinuxMediaActions.player(player),
     );
     if (bridge != null) player.attachBridge(bridge);
+  }
+}
+
+/// 「跟随系统」外观下，系统深浅色变化不会触发设置变更，但媒体通知的着色
+/// 也得跟着换（浅色变体比深色变体亮一档）。
+class _SystemBrightnessObserver with WidgetsBindingObserver {
+  _SystemBrightnessObserver(this.container);
+
+  final ProviderContainer container;
+
+  @override
+  void didChangePlatformBrightness() {
+    final settings = container.read(settingsControllerProvider);
+    if (settings.materialThemeMode != ThemeMode.system) return;
+    unawaited(
+      pushMediaNotificationAccent(
+        WidgetsBinding.instance.platformDispatcher.platformBrightness,
+        settings.accent,
+      ),
+    );
   }
 }
