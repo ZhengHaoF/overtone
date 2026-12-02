@@ -140,7 +140,9 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
               Expanded(
                 child: Center(
                   child: Text(
-                    context.l10n.zanWuBoFangNeiRongQuSouSuoHuoGeDanLiDianYiShouGe,
+                    context
+                        .l10n
+                        .zanWuBoFangNeiRongQuSouSuoHuoGeDanLiDianYiShouGe,
                     textAlign: TextAlign.center,
                     style: theme.caption,
                   ),
@@ -166,7 +168,7 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
     if (isDesktop) {
       final activeSkin = ArchiveSkinActive.skinOf(context);
       final isSwiss = activeSkin == ExperimentalUiSkin.swiss;
-      final isMagi = activeSkin .isEva;
+      final isMagi = activeSkin.isEva;
       final isExperimental = isSwiss || isMagi;
       final archive = isSwiss; // 保持向后兼容
       final magiIndex = (player.currentIndex + 1).toString().padLeft(2, '0');
@@ -251,7 +253,8 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                                   MagiTagButton(
                                     tooltip: context.l10n.boFangDuiLie,
                                     label: 'QUEUE',
-                                    onPressed: () => showQueueSheet(context, ref),
+                                    onPressed: () =>
+                                        showQueueSheet(context, ref),
                                   ),
                                 ],
                               )
@@ -609,7 +612,7 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                               ),
                             ],
 
-                        const Spacer(),
+                            const Spacer(),
 
                             // 进度滑块 — only this block tracks the live cursor.
                             Padding(
@@ -717,7 +720,7 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                               ),
                             ),
 
-                        const SizedBox(height: 12),
+                            const SizedBox(height: 12),
 
                             // 控制按钮栏
                             if (isMagi)
@@ -766,11 +769,7 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                         Row(
                           children: [
                             if (isMagi) ...[
-                              Container(
-                                width: 3,
-                                height: 14,
-                                color: ev.accent,
-                              ),
+                              Container(width: 3, height: 14, color: ev.accent),
                               const SizedBox(width: 8),
                               Text(
                                 'MAGI // TRANSCRIPT LOG',
@@ -817,8 +816,7 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                                   letterSpacing: 0.2,
                                 ),
                               ),
-                            ]
-                            else
+                            ] else
                               Text(
                                 context.l10n.geCi,
                                 style: theme.section.copyWith(
@@ -1006,7 +1004,12 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                 ),
               ),
               Expanded(
-                child: Center(child: Text(context.l10n.zanWuBoFangNeiRong, style: theme.caption)),
+                child: Center(
+                  child: Text(
+                    context.l10n.zanWuBoFangNeiRong,
+                    style: theme.caption,
+                  ),
+                ),
               ),
             ],
           ),
@@ -1119,11 +1122,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                         if (isSwiss)
                           const ArchiveSectionLabel('02 / LYRICS')
                         else ...[
-                          Container(
-                            width: 3,
-                            height: 14,
-                            color: ev.accent,
-                          ),
+                          Container(width: 3, height: 14, color: ev.accent),
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
@@ -1363,7 +1362,7 @@ class _SkinPlayerBackdrop extends StatelessWidget {
         ],
       );
     }
-    if (skin .isEva) {
+    if (skin.isEva) {
       return MagiBackdrop(
         child: Stack(
           fit: StackFit.expand,
@@ -1402,7 +1401,7 @@ class _SkinPlayerTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMagi = skin .isEva;
+    final isMagi = skin.isEva;
     final ev = context.eva;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
@@ -1577,7 +1576,9 @@ class _TopBar extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: IconButton(
                 onPressed: expanded ? onCollapseLyrics : onCollapsePage,
-                tooltip: expanded ? context.l10n.shouQiGeCi : context.l10n.fanHui,
+                tooltip: expanded
+                    ? context.l10n.shouQiGeCi
+                    : context.l10n.fanHui,
                 icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32),
               ),
             ),
@@ -1677,23 +1678,23 @@ class _PlayerCoverWithZoomState extends State<_PlayerCoverWithZoom> {
           onTap: () =>
               showCoverViewer(context, seed: widget.seed, tag: widget.tag),
           child: Stack(
-          alignment: Alignment.center,
-          children: [
-            _PlayerCoverSlot(
-              tag: widget.tag,
-              seed: widget.seed,
-              size: widget.size,
-              radius: widget.radius,
-              useHero: widget.useHero,
-            ),
-            // 提示层铺满封面； opacity 0 时不影响点击（父级 GestureDetector
-            // 照常收到事件），与底栏展开图标同一处理。
-            if (widget.size > 0)
-              SizedBox(width: widget.size, height: widget.size, child: hint)
-            else
-              Positioned.fill(child: hint),
-          ],
-        ),
+            alignment: Alignment.center,
+            children: [
+              _PlayerCoverSlot(
+                tag: widget.tag,
+                seed: widget.seed,
+                size: widget.size,
+                radius: widget.radius,
+                useHero: widget.useHero,
+              ),
+              // 提示层铺满封面； opacity 0 时不影响点击（父级 GestureDetector
+              // 照常收到事件），与底栏展开图标同一处理。
+              if (widget.size > 0)
+                SizedBox(width: widget.size, height: widget.size, child: hint)
+              else
+                Positioned.fill(child: hint),
+            ],
+          ),
         ),
       ),
     );
@@ -1811,44 +1812,9 @@ class _CollapsedPlayerBodyState extends State<_CollapsedPlayerBody> {
             controlsH +
             padBottom;
         final upperH = (bodyH - bottomH).clamp(120.0, bodyH);
-        // Lyrics sit directly under the cover; split remaining upper space.
-        final coverH = (upperH * 0.62).clamp(72.0, upperH - 48);
-        final lyricsH = upperH - coverH;
-
-        Widget lyrics() {
-          final content = Semantics(
-            button: true,
-            label: context.l10n.geCi,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onExpandLyrics,
-              onVerticalDragEnd: (d) {
-                final v = d.primaryVelocity ?? 0;
-                if (v < -200) widget.onExpandLyrics();
-              },
-              child: ClipRect(
-                child: LyricPositionBuilder(
-                  builder: (context, positionMs) => LyricsView(
-                    compact: true,
-                    compactRows: 3,
-                    lines: widget.player.lyrics,
-                    positionMs: positionMs,
-                    isPlaying: widget.player.isPlaying,
-                    status: widget.player.lyricsStatus,
-                  ),
-                ),
-              ),
-            ),
-          );
-          // 玻璃皮肤：歌词做成薄档玻璃胶囊；模糊只透出胶囊正下方的封面渐变。
-          if (!context.isGlassSkin) return content;
-          return LiquidGlass(
-            tier: GlassTier.thin,
-            radius: 18,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: content,
-          );
-        }
+        // 播放页不再显示歌词（要整页歌词走 /player/lyrics），上半区整块留给
+        // 封面：按可用宽高取最大正方形，左右只留 16 的呼吸位。
+        final coverH = upperH;
 
         return Column(
           children: [
@@ -1857,7 +1823,7 @@ class _CollapsedPlayerBodyState extends State<_CollapsedPlayerBody> {
               height: coverH,
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: DecoratedBox(
@@ -1885,17 +1851,7 @@ class _CollapsedPlayerBodyState extends State<_CollapsedPlayerBody> {
                 ),
               ),
             ),
-            // 2) Lyrics — right under the cover
-            SizedBox(
-              height: lyricsH,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OvertoneSpacing.lg,
-                ),
-                child: lyrics(),
-              ),
-            ),
-            // 3) Track meta + progress + controls
+            // 2) Track meta + progress + controls
             SizedBox(
               height: bottomH,
               child: Stack(
@@ -2114,7 +2070,9 @@ class _SkinCollapsedPlayerBodyState extends State<_SkinCollapsedPlayerBody> {
             child: isSwiss
                 ? ArchiveCardFrame(
                     org: widget.track.platform.label,
-                    clearance: widget.track.isVip ? 'VIP' : context.l10n.gongKai,
+                    clearance: widget.track.isVip
+                        ? 'VIP'
+                        : context.l10n.gongKai,
                     child: SizedBox.square(dimension: side, child: cover),
                   )
                 : MagiTargetFrame(
@@ -2127,33 +2085,6 @@ class _SkinCollapsedPlayerBodyState extends State<_SkinCollapsedPlayerBody> {
     );
   }
 
-  Widget _lyrics() {
-    return Semantics(
-      button: true,
-      label: context.l10n.geCi,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onExpandLyrics,
-        onVerticalDragEnd: (d) {
-          final v = d.primaryVelocity ?? 0;
-          if (v < -200) widget.onExpandLyrics();
-        },
-        child: ClipRect(
-          child: LyricPositionBuilder(
-            builder: (context, positionMs) => LyricsView(
-              compact: true,
-              compactRows: 3,
-              lines: widget.player.lyrics,
-              positionMs: positionMs,
-              isPlaying: widget.player.isPlaying,
-              status: widget.player.lyricsStatus,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = OvertoneTheme.of(context);
@@ -2161,22 +2092,8 @@ class _SkinCollapsedPlayerBodyState extends State<_SkinCollapsedPlayerBody> {
     final showError = widget.player.display == PlayerDisplayState.error;
     return Column(
       children: [
-        Expanded(
-          child: Column(
-            children: [
-              Expanded(flex: 62, child: _coverPanel()),
-              Expanded(
-                flex: 38,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: OvertoneSpacing.lg,
-                  ),
-                  child: _lyrics(),
-                ),
-              ),
-            ],
-          ),
-        ),
+        // 歌词已从播放页移除，封面占满上半区（和标准皮肤同口径）。
+        Expanded(child: _coverPanel()),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             OvertoneSpacing.lg,
@@ -2299,7 +2216,7 @@ class _SkinTrackMeta extends StatelessWidget {
   Widget build(BuildContext context) {
     final ev = context.eva;
     final theme = OvertoneTheme.of(context);
-    if (skin .isEva) {
+    if (skin.isEva) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -2341,7 +2258,12 @@ class _SkinTrackMeta extends StatelessWidget {
               letterSpacing: -0.4,
               height: 1.15,
               color: ev.textPrimary,
-              fontFamilyFallback: ['Songti SC', 'SimSun', 'STSong', 'Noto Serif SC'],
+              fontFamilyFallback: [
+                'Songti SC',
+                'SimSun',
+                'STSong',
+                'Noto Serif SC',
+              ],
             ),
           ),
           const SizedBox(height: 4),
@@ -2596,7 +2518,7 @@ class _PlayerErrorNotice extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child:  Text(context.l10n.quDengLu),
+              child: Text(context.l10n.quDengLu),
             ),
         ],
       ),
@@ -2734,8 +2656,8 @@ class _ControlBar extends ConsumerWidget {
               // FM 只能池内回退：退到会话第一首就禁用，绝不环绕到队列尾部。
               onPressed: live.canStepBack ? controller.previous : null,
               tooltip: live.canStepBack
-                ? context.l10n.shangYiShou
-                : context.l10n.yiJingShiSiRenFmDeDiYiShou,
+                  ? context.l10n.shangYiShou
+                  : context.l10n.yiJingShiSiRenFmDeDiYiShou,
               icon: Icon(
                 Icons.skip_previous_rounded,
                 size: 32,
