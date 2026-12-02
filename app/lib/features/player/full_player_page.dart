@@ -2612,17 +2612,188 @@ class _PlayerQualityChip extends ConsumerWidget {
               ),
             ),
           ),
-        const SizedBox(width: 4),
-        if (!compact) ...[
-          const SpeedChip(),
+        if (showQuality) ...[
           const SizedBox(width: 4),
-          const LyricDisplayButton(),
+          if (!compact) ...[
+            const SpeedChip(),
+            const SizedBox(width: 4),
+            const LyricDisplayButton(),
+            const SizedBox(width: 2),
+            // 逐曲时间微调：全局偏移在设置页，这里只调当前这首。
+            LyricOffsetButton(trackKey: track.identityKey),
+          ],
+        ],
+        // 手机播放页：倍速 / 歌词显示 / 歌词偏移都收进「⋮ 更多」弹层。
+        if (!showQuality) ...[
           const SizedBox(width: 2),
-          // 逐曲时间微调：全局偏移在设置页，这里只调当前这首。
-          LyricOffsetButton(trackKey: track.identityKey),
+          _PlayerMoreButton(track: track),
         ],
       ],
     );
+  }
+}
+
+/// 手机播放页的「⋮ 更多」入口。
+///
+/// 点击后弹出底部弹层，里面是原来曲名行右侧那三个入口（倍速 / 歌词显示 /
+/// 歌词偏移），一个入口对应一个二级弹层；行尾把当前值直接写出来，避免
+/// 「点进去才知道现在是多少」。
+class _PlayerMoreButton extends ConsumerWidget {
+  const _PlayerMoreButton({required this.track});
+
+  final Track track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = OvertoneTheme.of(context);
+    return Tooltip(
+      message: context.l10n.gengDuo,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(OvertoneRadius.small),
+        onTap: () => showPlayerMoreSheet(context, ref, track),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Icon(
+            Icons.more_vert_rounded,
+            size: 20,
+            color: theme.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showPlayerMoreSheet(
+  BuildContext context,
+  WidgetRef ref,
+  Track track,
+) {
+  return showOvertoneBottomSheet<void>(
+    context: context,
+    builder: (_) => _PlayerMoreSheetBody(track: track),
+  );
+}
+
+class _PlayerMoreSheetBody extends ConsumerWidget {
+  const _PlayerMoreSheetBody({required this.track});
+
+  final Track track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = OvertoneTheme.of(context);
+    final player = ref.watch(playerControllerProvider);
+    final settings = ref.watch(settingsControllerProvider);
+    final key = track.identityKey;
+    final offsetMs = settings.lyricOffsetFor(key);
+
+    // 二级弹层要先关掉本层，等关闭动画走完再 push，否则两层 sheet 抢同一
+    // 条路由栈会闪一下。
+    Future<void> then(BuildContext page, VoidCallback open) async {
+      Navigator.of(context).pop();
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      if (!page.mounted) return;
+      open();
+    }
+
+    Widget row({
+      required IconData icon,
+      required String title,
+      String? value,
+      required VoidCallback onTap,
+    }) {
+      return ListTile(
+        leading: Icon(icon, size: 20, color: theme.textSecondary),
+        title: Text(title, style: theme.body),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (value != null)
+              Text(value, style: theme.caption.copyWith(height: 1.2)),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: theme.textTertiary,
+            ),
+          ],
+        ),
+        onTap: onTap,
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OvertoneSpacing.sm),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(top: 8, bottom: OvertoneSpacing.sm),
+              decoration: BoxDecoration(
+                color: theme.divider,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: OvertoneSpacing.lg),
+            child: Row(
+              children: [
+                Text(
+                  context.l10n.gengDuo,
+                  style: theme.section.copyWith(fontSize: 15),
+                ),
+                const Spacer(),
+                Flexible(
+                  child: Text(
+                    '${track.name} · ${track.artist}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: theme.caption,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          row(
+            icon: Icons.speed_rounded,
+            title: context.l10n.boFangBeiSu,
+            value: SpeedChip.label(player.speed),
+            onTap: () => then(context, () => showSpeedSheet(context, ref)),
+          ),
+          row(
+            icon: Icons.lyrics_rounded,
+            title: context.l10n.geCiXianShi,
+            // 开关状态在二级弹层里看得到，这里不再复述，避免多一处要维护的
+            // 「已开启 / 已关闭」文案。
+            onTap: () =>
+                then(context, () => showLyricDisplaySheet(context, ref)),
+          ),
+          row(
+            icon: Icons.swap_vert_rounded,
+            title: context.l10n.geCiPianYi,
+            value: _fmtOffset(offsetMs),
+            onTap: () => then(
+              context,
+              () => showLyricOffsetSheet(context, ref, trackKey: key),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _fmtOffset(int ms) {
+    if (ms == 0) return '0.0s';
+    final sign = ms > 0 ? '+' : '−';
+    return '$sign${(ms.abs() / 1000).toStringAsFixed(1)}s';
   }
 }
 
