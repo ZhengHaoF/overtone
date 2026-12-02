@@ -419,6 +419,12 @@ class OvertoneApp extends ConsumerWidget {
           WidgetsBinding.instance.platformDispatcher.platformBrightness,
       };
       unawaited(pushMediaNotificationAccent(brightness, next.accent));
+      // 系统导航栏/状态栏图标色也只在启动时设过一次，切浅/深色后要重设，
+      // 否则底部手势条区域会留着上一次的底色。
+      applyOvertoneSystemUi(
+        brightness,
+        background: overtonePaletteFor(brightness, accent: next.accent).bg,
+      );
     });
 
     // 数据层/托盘等没有 BuildContext 的地方读全局实例，这里跟设置对齐。
