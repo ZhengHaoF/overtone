@@ -33,6 +33,7 @@ import 'features/desktop_lyric/desktop_lyric_ipc.dart';
 import 'features/desktop_lyric/lyric_window/lyric_window_app.dart';
 import 'features/lan/lan_session.dart';
 import 'features/player/audio_service_handler.dart';
+import 'features/player/media_session_accent.dart';
 import 'features/player/player_controller.dart';
 import 'features/player/linux_media_bridge.dart';
 import 'features/settings/settings_controller.dart';
@@ -208,23 +209,12 @@ Future<void> _startMediaSession(
       await session.configure(const AudioSessionConfiguration.music());
     }
 
-    player.attachBridge(
-      await AudioService.init<OvertoneAudioHandler>(
-        builder: () => OvertoneAudioHandler(player),
-        config: AudioServiceConfig(
-          androidNotificationChannelId: 'com.kugo.player',
-          androidNotificationChannelName: l10n.fanYinBoFang,
-          androidNotificationOngoing: true,
-          androidStopForegroundOnPause: true,
-          // 通知的主色跟着当前调色板走（原来是写死的深色 primary）。
-          notificationColor:
-              overtonePaletteFor(initialBrightness, accent: accent).primary,
-          // Monochrome white icon: needed for the seek bar to render on some
-          // Android builds / head units (see audio_service docs).
-          androidNotificationIcon: 'drawable/ic_stat_music',
-        ),
-      ),
+    final handler = await AudioService.init<OvertoneAudioHandler>(
+      builder: () => OvertoneAudioHandler(player),
+      config: mediaSessionConfig(brightness: initialBrightness, accent: accent),
     );
+    bindMediaSessionHandler(handler);
+    player.attachBridge(handler);
   }
   if (hasLinuxSessionBus) {
     final bridge = await LinuxMediaBridge.start(

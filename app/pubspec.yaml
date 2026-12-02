@@ -26,6 +26,7 @@ dependencies:
   sqlite3_flutter_libs: ^0.5.36
   just_audio: ^0.9.46
   audio_service: ^0.18.17
+  audio_service_platform_interface: ^0.1.3
   audio_service_win: ^0.0.3
   dbus: ^0.7.15
   audio_session: ^0.1.25

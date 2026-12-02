@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart'
     show MultitouchDragStrategy, PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -25,6 +27,7 @@ import 'features/likes/likes_page.dart';
 import 'features/mv/mv_mini_window.dart';
 import 'features/mv/mv_player_page.dart';
 import 'features/player/full_player_page.dart';
+import 'features/player/media_session_accent.dart';
 import 'features/player/player_error_prompt.dart';
 import 'features/playlist/playlist_detail_page.dart';
 import 'features/profile/profile_detail_page.dart';
@@ -400,6 +403,23 @@ class OvertoneApp extends ConsumerWidget {
     final router = ref.watch(_routerProvider);
     final settings = ref.watch(settingsControllerProvider);
     final mode = settings.materialThemeMode;
+
+    // 主题色 / 深浅色在运行中换了之后，系统媒体通知的着色也得跟过去
+    // （audio_service 只在启动时收一次色彩，这里补发一份新配置）。
+    ref.listen<AppSettings>(settingsControllerProvider, (previous, next) {
+      if (previous == null) return;
+      if (previous.accent == next.accent &&
+          previous.materialThemeMode == next.materialThemeMode) {
+        return;
+      }
+      final brightness = switch (next.materialThemeMode) {
+        ThemeMode.dark => Brightness.dark,
+        ThemeMode.light => Brightness.light,
+        ThemeMode.system =>
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      };
+      unawaited(pushMediaNotificationAccent(brightness, next.accent));
+    });
 
     // 数据层/托盘等没有 BuildContext 的地方读全局实例，这里跟设置对齐。
     applyAppLanguage(settings.language);
