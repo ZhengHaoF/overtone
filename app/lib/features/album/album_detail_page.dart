@@ -63,7 +63,9 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
     if (source == null) {
       setState(() {
         _loading = false;
-        _error = context.l10n.zhuanJiJiaZaiShiBaiYinYuanBuKeYong(widget.platform.label);
+        _error = context.l10n.zhuanJiJiaZaiShiBaiYinYuanBuKeYong(
+          widget.platform.label,
+        );
       });
       return;
     }
@@ -81,7 +83,9 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = context.l10n.zhuanJiJiaZaiShiBai(e.toString().split('\n').first);
+        _error = context.l10n.zhuanJiJiaZaiShiBai(
+          e.toString().split('\n').first,
+        );
       });
     }
   }
@@ -95,9 +99,6 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
     final songs = album?.songs ?? const <Track>[];
 
     return Scaffold(
-      // 玻璃皮肤：底板由 shell 的 GlassAmbientBackdrop 负责，页面不铺
-      // 不透明底色（否则氛围圆斑整个被盖掉）；其余皮肤走全局默认。
-      backgroundColor: context.isGlassSkin ? Colors.transparent : null,
       body: SmoothCustomScrollView(
         slivers: [
           SliverAppBar(
@@ -138,7 +139,9 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 ArchiveKicker(
-                                  left: context.l10n.zhuanJiDangAn(widget.platform.label),
+                                  left: context.l10n.zhuanJiDangAn(
+                                    widget.platform.label,
+                                  ),
                                   right: context.l10n.shou_2(songs.length),
                                 ),
                                 const SizedBox(height: 12),
@@ -159,7 +162,9 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                                       album!.artist,
                                     if (album?.publishTime.isNotEmpty == true)
                                       album!.publishTime,
-                                    context.l10n.laiYuan_3(widget.platform.label),
+                                    context.l10n.laiYuan_3(
+                                      widget.platform.label,
+                                    ),
                                   ].join(' · '),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
@@ -201,7 +206,10 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(album?.name ?? context.l10n.zhuanJi, style: theme.title),
+                              Text(
+                                album?.name ?? context.l10n.zhuanJi,
+                                style: theme.title,
+                              ),
                               const SizedBox(height: 6),
                               Text(
                                 [
@@ -209,7 +217,8 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                                     album!.artist,
                                   if (album?.publishTime.isNotEmpty == true)
                                     album!.publishTime,
-                                  if (album != null) context.l10n.shou_2(songs.length),
+                                  if (album != null)
+                                    context.l10n.shou_2(songs.length),
                                   context.l10n.laiYuan_3(widget.platform.label),
                                 ].join(' · '),
                                 style: theme.caption,
@@ -241,10 +250,13 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                             context.push('/player');
                           },
                     icon: const Icon(Icons.play_arrow_rounded),
-                    label:  Text(context.l10n.boFangQuanBu),
+                    label: Text(context.l10n.boFangQuanBu),
                   ),
                   const Spacer(),
-                  TextButton(onPressed: _load, child:  Text(context.l10n.chongXinJiaZai)),
+                  TextButton(
+                    onPressed: _load,
+                    child: Text(context.l10n.chongXinJiaZai),
+                  ),
                 ],
               ),
             ),

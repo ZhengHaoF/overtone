@@ -162,7 +162,9 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
     setState(() {
       _artist = null;
       _loading = false;
-      if (_error.isEmpty) _error = context.l10n.geShouJiaZaiShiBaiJieKouBuKeYongHuoWuGongKaiShuJ;
+      if (_error.isEmpty) {
+        _error = context.l10n.geShouJiaZaiShiBaiJieKouBuKeYongHuoWuGongKaiShuJ;
+      }
     });
   }
 
@@ -360,7 +362,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child:  Text(context.l10n.guanBi),
+              child: Text(context.l10n.guanBi),
             ),
           ],
         );
@@ -404,9 +406,6 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
     final isFiltered = _searchQuery.trim().isNotEmpty;
 
     return Scaffold(
-      // 玻璃皮肤：底板由 shell 的 GlassAmbientBackdrop 负责，页面不铺
-      // 不透明底色（否则氛围圆斑整个被盖掉）；其余皮肤走全局默认。
-      backgroundColor: context.isGlassSkin ? Colors.transparent : null,
       body: SmoothCustomScrollView(
         controller: _scrollController,
         slivers: [
@@ -464,7 +463,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                     Text(context.l10n.heJiXiLie),
+                    Text(context.l10n.heJiXiLie),
                     for (final p in _contents)
                       ListTile(
                         leading: const Icon(Icons.library_music_outlined),
@@ -486,7 +485,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     if (_moreContents || _contentsError.isNotEmpty)
                       TextButton(
                         onPressed: _loadContents,
-                        child:  Text(context.l10n.jiaZaiGengDuoChongShi),
+                        child: Text(context.l10n.jiaZaiGengDuoChongShi),
                       ),
                   ],
                 ),
@@ -527,7 +526,9 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                 isEmpty: false,
                 errorMessage: _songsError.isNotEmpty
                     ? _songsError
-                    : context.l10n.geQuJiaZaiShiBaiJieKouBuKeYongHuoWuGongKaiShuJu,
+                    : context
+                          .l10n
+                          .geQuJiaZaiShiBaiJieKouBuKeYongHuoWuGongKaiShuJu,
                 onRetry: () => _loadSongs(reset: true),
                 child: const SizedBox.shrink(),
               ),
@@ -664,36 +665,36 @@ class _MvCard extends StatelessWidget {
         child: GestureDetector(
           onTap: onTap,
           child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CoverBox(
-                    seed: mv.coverUrl,
-                    size: 0,
-                    radius: OvertoneRadius.cover,
-                  ),
-                  if (mv.durationLabel.isNotEmpty)
-                    Positioned(
-                      right: 6,
-                      bottom: 6,
-                      child: DurationBadge(label: mv.durationLabel),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CoverBox(
+                      seed: mv.coverUrl,
+                      size: 0,
+                      radius: OvertoneRadius.cover,
                     ),
-                ],
+                    if (mv.durationLabel.isNotEmpty)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: DurationBadge(label: mv.durationLabel),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              mv.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.caption.copyWith(color: theme.textPrimary),
-            ),
-          ],
-        ),
+              const SizedBox(height: 6),
+              Text(
+                mv.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.caption.copyWith(color: theme.textPrimary),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -847,12 +848,12 @@ class _ArtistHero extends StatelessWidget {
                         FilledButton.icon(
                           onPressed: canPlay ? onPlay : null,
                           icon: const Icon(Icons.play_arrow_rounded),
-                          label:  Text(context.l10n.boFangReMen),
+                          label: Text(context.l10n.boFangReMen),
                         ),
                         const SizedBox(width: OvertoneSpacing.sm),
                         TextButton(
                           onPressed: onReload,
-                          child:  Text(context.l10n.chongXinJiaZai),
+                          child: Text(context.l10n.chongXinJiaZai),
                         ),
                       ],
                     ),
@@ -886,7 +887,10 @@ class _IntroSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(context.l10n.geShouJieShao, style: theme.section.copyWith(fontSize: 15)),
+          Text(
+            context.l10n.geShouJieShao,
+            style: theme.section.copyWith(fontSize: 15),
+          ),
           const SizedBox(height: OvertoneSpacing.sm),
           Text(
             intro,
@@ -945,9 +949,15 @@ class _SongsToolbar extends StatelessWidget {
       ],
     );
     final sortControl = SegmentedButton<ArtistSongSort>(
-      segments:  [
-        ButtonSegment(value: ArtistSongSort.hot, label: Text(context.l10n.reMen)),
-        ButtonSegment(value: ArtistSongSort.newest, label: Text(context.l10n.zuiXin)),
+      segments: [
+        ButtonSegment(
+          value: ArtistSongSort.hot,
+          label: Text(context.l10n.reMen),
+        ),
+        ButtonSegment(
+          value: ArtistSongSort.newest,
+          label: Text(context.l10n.zuiXin),
+        ),
       ],
       selected: {sort},
       onSelectionChanged: (s) => onSort(s.first),

@@ -8,14 +8,12 @@ import '../../core/platform.dart';
 import '../../core/source/features.dart';
 import '../../core/source/music_platform.dart';
 import '../../core/theme/archive_skin.dart';
-import '../../core/theme/glass_tokens.dart';
 import '../../core/theme/hero_tags.dart';
 import '../../core/theme/overtone_theme.dart';
 import '../../core/theme/overtone_tokens.dart';
 import '../../core/theme/responsive.dart';
 import '../../features/mv/mv_entry.dart';
 import 'archive_chrome.dart';
-import 'liquid_glass.dart';
 import 'magi_chrome.dart';
 import 'overtone_clickable.dart';
 import 'cover_box.dart';
@@ -56,7 +54,6 @@ class SectionHeader extends StatelessWidget {
     final theme = OvertoneTheme.of(context);
     final archive = ArchiveSkinActive.of(context);
     final magi = ArchiveSkinActive.skinOf(context).isEva;
-    final glass = ArchiveSkinActive.skinOf(context).isGlass;
     final ev = context.eva;
     if (magi) {
       return Padding(
@@ -75,9 +72,7 @@ class SectionHeader extends StatelessWidget {
                 Container(
                   width: 3,
                   height: 16,
-                  decoration: BoxDecoration(
-                    color: ev.accent,
-                  ),
+                  decoration: BoxDecoration(color: ev.accent),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -166,45 +161,21 @@ class SectionHeader extends StatelessWidget {
           Text(title, style: theme.section),
           const Spacer(),
           if (actionLabel != null)
-            // 玻璃皮肤：动作入口做成薄玻璃胶囊，与音源筛选 chips 同语言。
-            glass
-                ? LiquidGlass(
-                    tier: GlassTier.thin,
-                    radius: OvertoneRadius.button,
-                    blurred: false,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    onTap: onAction,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(actionLabel!, style: theme.caption),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 16,
-                          color: theme.textSecondary,
-                        ),
-                      ],
-                    ),
-                  )
-                : TextButton(
-                    onPressed: onAction,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(actionLabel!, style: theme.caption),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 16,
-                          color: theme.textSecondary,
-                        ),
-                      ],
-                    ),
+            TextButton(
+              onPressed: onAction,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(actionLabel!, style: theme.caption),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: theme.textSecondary,
                   ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -297,8 +268,10 @@ class SourceLabel extends StatelessWidget {
           Icon(Icons.source_rounded, size: 14, color: theme.textTertiary),
           const SizedBox(width: 4),
         ],
-        Text('${prefix ?? context.l10n.laiYuan_2}${platform.label}',
-            style: style),
+        Text(
+          '${prefix ?? context.l10n.laiYuan_2}${platform.label}',
+          style: style,
+        ),
       ],
     );
   }
@@ -339,31 +312,22 @@ class SourceDisabledView extends StatelessWidget {
         const SizedBox(height: OvertoneSpacing.sm),
         Text(
           f == null
-              ? context.l10n.benYeNeiRongYiLaiYiTingYongQiJianBuZaiQingQi(platform.label)
-              : context.l10n.yinYuanRengQiYongZhiShiZheYiXiangGongNengBei(platform.label),
+              ? context.l10n.benYeNeiRongYiLaiYiTingYongQiJianBuZaiQingQi(
+                  platform.label,
+                )
+              : context.l10n.yinYuanRengQiYongZhiShiZheYiXiangGongNengBei(
+                  platform.label,
+                ),
           textAlign: TextAlign.center,
           style: theme.caption.copyWith(color: theme.textTertiary),
         ),
         const SizedBox(height: OvertoneSpacing.lg),
         FilledButton.tonal(
           onPressed: () => context.push('/settings'),
-          child:  Text(context.l10n.quSheZhiKaiQi),
+          child: Text(context.l10n.quSheZhiKaiQi),
         ),
       ],
     );
-    // 玻璃皮肤：空态也放进一块玻璃里，避免整页氛围底上浮一排裸露文字。
-    if (context.isGlassSkin) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(OvertoneSpacing.xl),
-          child: LiquidGlass(
-            tier: GlassTier.regular,
-            padding: const EdgeInsets.all(OvertoneSpacing.xl),
-            child: body,
-          ),
-        ),
-      );
-    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(OvertoneSpacing.xl),
@@ -463,11 +427,6 @@ class _SourceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final archive = ArchiveSkinActive.of(context);
-    // 玻璃皮肤：未选中 chip = 薄玻璃胶囊（不逐项挂 BackdropFilter，同
-    // TrackTile 的既定决策——模糊交给页面级玻璃承担）；选中项保持主色实底，
-    // 玻璃的通透感会稀释选中态的对比度。
-    final glass = ArchiveSkinActive.skinOf(context).isGlass;
-    final glassChip = glass && !selected;
     final chip = OvertoneClickable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(archive ? 0 : OvertoneRadius.chip),
@@ -478,8 +437,6 @@ class _SourceChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: archive
               ? (selected ? theme.textPrimary : Colors.transparent)
-              : glassChip
-              ? Colors.transparent
               : theme.surface,
           borderRadius: BorderRadius.circular(
             archive ? 0 : OvertoneRadius.chip,
@@ -489,8 +446,6 @@ class _SourceChip extends StatelessWidget {
                 ? (selected
                       ? theme.textPrimary
                       : ArchiveChrome.lineStrong(theme))
-                : glassChip
-                ? Colors.transparent
                 : (selected ? theme.primary : theme.divider),
           ),
         ),
@@ -519,16 +474,6 @@ class _SourceChip extends StatelessWidget {
         ),
       ),
     );
-    // 玻璃胶囊包在点击层外面：LiquidGlass 自带按压缩放，和 OvertoneClickable
-    // 的水波不叠用。
-    if (glassChip) {
-      return LiquidGlass(
-        tier: GlassTier.thin,
-        radius: OvertoneRadius.chip,
-        blurred: false,
-        child: chip,
-      );
-    }
     return chip;
   }
 }
@@ -608,28 +553,10 @@ class TrackTile extends StatelessWidget {
           ? BorderRadius.zero
           : BorderRadius.circular(OvertoneRadius.tile),
       child: Container(
-        margin: context.isGlassSkin
-            ? const EdgeInsets.symmetric(horizontal: 8, vertical: 2)
-            : null,
         decoration: archive
             ? BoxDecoration(
                 border: Border(
                   bottom: BorderSide(color: ArchiveChrome.lineStrong(theme)),
-                ),
-              )
-            // 玻璃皮肤：行容器只做轻染色 + 上沿高光，**不逐行挂 BackdropFilter**。
-            // 逐行模糊会采样到相邻行（正是上一轮「透上方」bug 的成因），
-            // 长列表里还会叠出几十层滤镜。模糊交给分组卡/页面级玻璃承担。
-            : context.isGlassSkin
-            ? BoxDecoration(
-                color: theme.surface.withValues(
-                  alpha: theme.isLight ? 0.42 : 0.34,
-                ),
-                borderRadius: BorderRadius.circular(OvertoneRadius.tile),
-                border: Border.all(
-                  color: Colors.white.withValues(
-                    alpha: theme.isLight ? 0.55 : 0.10,
-                  ),
                 ),
               )
             : null,
@@ -1106,6 +1033,9 @@ class SearchResultRow extends StatelessWidget {
   }
 }
 
+/// 卡片面（历史名 GlassSurface 保留，避免动十几处调用点）。
+///
+/// 液态玻璃皮肤已下线，现在统一是一块带圆角/描边的 Material 卡片。
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
@@ -1122,16 +1052,6 @@ class GlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OvertoneTheme.of(context);
     final archive = ArchiveSkinActive.of(context);
-    // 玻璃皮肤：卡片面统一走 [LiquidGlass]（常规档），全站只此一处实现。
-    if (context.isGlassSkin) {
-      return LiquidGlass(
-        radius: radius,
-        tier: GlassTier.regular,
-        padding: padding,
-        // 透传一层透明 Material，让卡片内的 ListTile 水波纹还有承载面。
-        child: Material(type: MaterialType.transparency, child: child),
-      );
-    }
     // Material (not a bare Container) so ListTile ink splashes inside the card
     // paint on this surface instead of reaching for a distant ancestor —
     // otherwise Flutter asserts and the ripples are invisible.
@@ -1162,14 +1082,6 @@ class OvertoneSheetChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OvertoneTheme.of(context);
     final skinned = ArchiveSkinActive.of(context);
-    // 玻璃皮肤：底部弹层用厚档（避免列表/按钮透得发灰），圆角与默认皮肤一致。
-    if (context.isGlassSkin) {
-      return LiquidGlass(
-        tier: GlassTier.thick,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        child: Material(type: MaterialType.transparency, child: child),
-      );
-    }
     // Material (not a bare Container) so ListTile ink splashes inside sheets
     // have a surface to paint on.
     return Material(
@@ -1274,9 +1186,6 @@ Future<T?> showOvertoneBottomSheet<T>({
     backgroundColor: Colors.transparent,
     elevation: 0,
     isScrollControlled: isScrollControlled,
-    // 玻璃皮肤的 Dock/迷你条是外壳浮层，分支 Navigator 里的弹层会被它们盖住；
-    // 只在玻璃皮肤下推到 root Navigator（默认/MAGI/档案的弹层层级保持原样）。
-    useRootNavigator: context.isGlassSkin,
     builder: (sheetContext) {
       // 调用方所在的 tab 在玻璃皮肤下会注入 150px 的底部 MediaQuery padding，
       // 那只是给滚动列表留浮层位置用的。弹层不能吃这份 padding，否则
@@ -1314,12 +1223,9 @@ Future<bool> confirmOvertoneAction(
       context: context,
       builder: (dialogContext) {
         final theme = OvertoneTheme.of(dialogContext);
-        final glass = dialogContext.isGlassSkin;
-        final dialog = AlertDialog(
-          // 玻璃皮肤下对话框本体透明，由外层 LiquidGlass 提供材质。
-          backgroundColor: glass ? Colors.transparent : theme.surfaceElevated,
+        return AlertDialog(
+          backgroundColor: theme.surfaceElevated,
           surfaceTintColor: Colors.transparent,
-          elevation: glass ? 0 : null,
           title: Text(title),
           content: Text(message),
           actions: [
@@ -1339,17 +1245,6 @@ Future<bool> confirmOvertoneAction(
                 child: Text(confirmLabel),
               ),
           ],
-        );
-        if (!glass) return dialog;
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          child: LiquidGlass(
-            tier: GlassTier.thick,
-            radius: 20,
-            padding: EdgeInsets.zero,
-            child: dialog,
-          ),
         );
       },
     );

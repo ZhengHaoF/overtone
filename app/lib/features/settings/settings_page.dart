@@ -9,7 +9,6 @@ import '../../core/source/features.dart';
 import '../../core/source/music_platform.dart';
 import '../../core/source/registry.dart';
 import '../../core/theme/archive_skin.dart';
-import '../../core/theme/glass_tokens.dart';
 import '../../core/theme/overtone_tokens.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/netease_login_controller.dart';
@@ -19,7 +18,6 @@ import '../../features/debug/network_log_dialog.dart';
 import '../../core/theme/overtone_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../shared/widgets/archive_chrome.dart';
-import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/lyric_display_sheet.dart' show LyricScaleSlider;
 import '../../shared/widgets/settings_pickers.dart';
 import '../../shared/widgets/desktop_lyric_style_sheet.dart';
@@ -146,9 +144,21 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   onTap: () => showExperimentalUiPicker(context, ref),
                 ),
-                // 「液态玻璃」演示入口已从实验UI里撤掉：它只是材质示范页，
-                // 不是可切换的实验皮肤，混在「实验UI」里读着像能选中生效。
-                // 演示页本身保留（路由 /liquid-glass-demo 仍在）。
+                // 液态玻璃只是材质示范页，不是可选皮肤：入口留在设置里，
+                // 「实验UI」的皮肤列表里不再出现它。
+                ListTile(
+                  leading: Icon(
+                    Icons.water_drop_outlined,
+                    color: theme.textSecondary,
+                  ),
+                  title: Text(context.l10n.yeTaiBoLi, style: theme.body),
+                  subtitle: Text(
+                    context.l10n.yeTaiBoLiShiFan,
+                    style: theme.caption,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/liquid-glass-demo'),
+                ),
               ],
             ),
             if (isDesktopPlatform)
@@ -925,32 +935,6 @@ class _Section extends StatelessWidget {
                   children[i],
                 ],
               ],
-            ),
-          ),
-        ],
-      );
-    }
-    // 玻璃皮肤：设置分组卡走常规档玻璃，行间分隔靠 ListTile 自带 padding。
-    if (context.isGlassSkin) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              4,
-              OvertoneSpacing.lg,
-              0,
-              OvertoneSpacing.sm,
-            ),
-            child: Text(title, style: theme.section.copyWith(fontSize: 15)),
-          ),
-          LiquidGlass(
-            radius: OvertoneRadius.card,
-            tier: GlassTier.regular,
-            padding: EdgeInsets.zero,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(children: children),
             ),
           ),
         ],

@@ -7,7 +7,6 @@ import '../../core/models/track.dart';
 import '../../core/source/capabilities.dart';
 import '../../core/source/music_platform.dart';
 import '../../core/source/registry.dart';
-import '../../core/theme/archive_skin.dart';
 import '../../core/theme/overtone_theme.dart';
 import '../../core/theme/overtone_tokens.dart';
 import '../../features/player/player_controller.dart';
@@ -37,12 +36,12 @@ enum _SortChoice {
   duration;
 
   String get label => switch (this) {
-        defaultOrder => l10n.moRenShunXu,
-        title => l10n.geMing,
-        artist => l10n.geShou,
-        album => l10n.zhuanJi,
-        duration => l10n.shiChang,
-      };
+    defaultOrder => l10n.moRenShunXu,
+    title => l10n.geMing,
+    artist => l10n.geShou,
+    album => l10n.zhuanJi,
+    duration => l10n.shiChang,
+  };
 
   /// 对应的排序维度；[defaultOrder] = 不排序（歌单/榜单原序）。
   TrackSortField? get field => switch (this) {
@@ -71,8 +70,7 @@ class PlaylistDetailPage extends ConsumerStatefulWidget {
   final MusicPlatform platform;
 
   @override
-  ConsumerState<PlaylistDetailPage> createState() =>
-      _PlaylistDetailPageState();
+  ConsumerState<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
 }
 
 class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
@@ -120,8 +118,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     });
 
     // 页面只认契约：歌单/榜单详情、用户自建/收藏路径全在 Source 内。
-    final source = musicSourceRegistry
-        ?.capability<PlaylistDetailSource>(widget.platform);
+    final source = musicSourceRegistry?.capability<PlaylistDetailSource>(
+      widget.platform,
+    );
     if (source == null) {
       setState(() {
         _loading = false;
@@ -143,8 +142,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       if (detail == null) {
         setState(() {
           _loading = false;
-          _error =
-              context.l10n.jiaZaiShiBaiJieKouBuKeYongHuoGaiIdWuGongKaiS(_isRankView ? "榜单" : "歌单");
+          _error = context.l10n.jiaZaiShiBaiJieKouBuKeYongHuoGaiIdWuGongKaiS(
+            _isRankView ? "榜单" : "歌单",
+          );
         });
         return;
       }
@@ -169,13 +169,14 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   }) {
     final existingCover = _brief?.coverUrl ?? '';
     final remoteCover = loadedBrief.coverUrl;
-    var cover = (remoteCover.isNotEmpty &&
+    var cover =
+        (remoteCover.isNotEmpty &&
             !remoteCover.contains('mock://') &&
             !remoteCover.endsWith('/$_effectiveId'))
         ? remoteCover
         : (existingCover.isNotEmpty && !existingCover.contains('mock://')
-            ? existingCover
-            : '');
+              ? existingCover
+              : '');
 
     if (cover.isEmpty && loadedTracks.isNotEmpty) {
       for (final t in loadedTracks) {
@@ -190,7 +191,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     }
 
     final genericName = isRank ? context.l10n.bangDan : context.l10n.geDan;
-    final name = (loadedBrief.name.isNotEmpty && loadedBrief.name != genericName)
+    final name =
+        (loadedBrief.name.isNotEmpty && loadedBrief.name != genericName)
         ? loadedBrief.name
         : (_brief?.name ?? loadedBrief.name);
 
@@ -240,7 +242,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   /// 关弹窗并换榜。必须用弹窗自己的 [dialogContext] pop：
   /// `showDialog` 默认挂在 root navigator，用页面 context pop 会把
   /// 详情路由弹回榜单列表，弹窗反而留在上层。
-  Future<void> _switchRank(BuildContext dialogContext, PlaylistBrief rank) async {
+  Future<void> _switchRank(
+    BuildContext dialogContext,
+    PlaylistBrief rank,
+  ) async {
     Navigator.of(dialogContext).pop();
     if (rank.id == _effectiveId) return;
     if (!mounted) return;
@@ -273,10 +278,12 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     if (_allRanks.isEmpty) {
       try {
         // 两源均实现 RankSource：酷狗=榜单列表接口，网易=G11 榜单列表按白名单过滤。
-        final rankSource =
-            musicSourceRegistry?.capability<RankSource>(widget.platform);
-        _allRanks =
-            rankSource != null ? await rankSource.rankBoards() : const [];
+        final rankSource = musicSourceRegistry?.capability<RankSource>(
+          widget.platform,
+        );
+        _allRanks = rankSource != null
+            ? await rankSource.rankBoards()
+            : const [];
       } catch (_) {
         _allRanks = const [];
       }
@@ -299,14 +306,18 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
           builder: (dialogContext, setDialogState) {
             final theme = OvertoneTheme.of(dialogContext);
             final groupKeys = groups.keys.toList();
-            final activeGroup = _rankPickerGroup.isNotEmpty &&
+            final activeGroup =
+                _rankPickerGroup.isNotEmpty &&
                     groups.containsKey(_rankPickerGroup)
                 ? _rankPickerGroup
                 : (groupKeys.isNotEmpty ? groupKeys.first : '');
             final ranks = groups[activeGroup] ?? const <PlaylistBrief>[];
             return Dialog(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480, maxHeight: 520),
+                constraints: const BoxConstraints(
+                  maxWidth: 480,
+                  maxHeight: 520,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(OvertoneSpacing.lg),
                   child: Column(
@@ -316,7 +327,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(context.l10n.qieHuanBangDan, style: theme.section),
+                            child: Text(
+                              context.l10n.qieHuanBangDan,
+                              style: theme.section,
+                            ),
                           ),
                           IconButton(
                             onPressed: () => Navigator.of(dialogContext).pop(),
@@ -334,7 +348,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 32),
                           child: Center(
-                            child: Text(context.l10n.zanWuBangDan, style: theme.caption),
+                            child: Text(
+                              context.l10n.zanWuBangDan,
+                              style: theme.caption,
+                            ),
                           ),
                         )
                       else ...[
@@ -373,7 +390,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                           child: ListView.separated(
                             shrinkWrap: true,
                             itemCount: ranks.length,
-                            separatorBuilder: (_, _) => const Divider(height: 1),
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
                             itemBuilder: (context, index) {
                               final rank = ranks[index];
                               final selected = rank.id == _effectiveId;
@@ -381,12 +399,13 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                                 dense: true,
                                 selected: selected,
                                 title: Text(rank.name),
-                                subtitle: [
-                                  if (rank.updateFrequency.isNotEmpty)
-                                    rank.updateFrequency,
-                                  if (rank.playCountLabel.isNotEmpty)
-                                    rank.playCountLabel,
-                                ].join(' · ').isEmpty
+                                subtitle:
+                                    [
+                                      if (rank.updateFrequency.isNotEmpty)
+                                        rank.updateFrequency,
+                                      if (rank.playCountLabel.isNotEmpty)
+                                        rank.playCountLabel,
+                                    ].join(' · ').isEmpty
                                     ? null
                                     : Text(
                                         [
@@ -398,8 +417,11 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                                         style: theme.caption,
                                       ),
                                 trailing: selected
-                                    ? Icon(Icons.check_rounded,
-                                        color: theme.primary, size: 20)
+                                    ? Icon(
+                                        Icons.check_rounded,
+                                        color: theme.primary,
+                                        size: 20,
+                                      )
                                     : null,
                                 onTap: () => _switchRank(dialogContext, rank),
                               );
@@ -541,14 +563,11 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     final sortTooltip = _sortField == null
         ? context.l10n.paiXuFangShi
         : context.l10n.paiXuFangShi_2(
-          _sortField!.label,
-          _sortDescending ? context.l10n.jiangXu : context.l10n.shengXu,
-        );
+            _sortField!.label,
+            _sortDescending ? context.l10n.jiangXu : context.l10n.shengXu,
+          );
 
     return Scaffold(
-      // 玻璃皮肤：底板由 shell 的 GlassAmbientBackdrop 负责，页面不铺
-      // 不透明底色（否则氛围圆斑整个被盖掉）；其余皮肤走全局默认。
-      backgroundColor: context.isGlassSkin ? Colors.transparent : null,
       // 浏览型详情页：铺满侧栏之外的全部宽度，与发现/探索/榜单一致。
       body: SmoothCustomScrollView(
         slivers: [

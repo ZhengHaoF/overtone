@@ -8,13 +8,11 @@ import '../../core/models/fm_mode.dart';
 import '../../core/models/playback_source.dart';
 import '../../core/models/track.dart';
 import '../../core/theme/cover_palette.dart';
-import '../../core/theme/glass_tokens.dart';
 import '../../core/theme/hero_tags.dart';
 import '../../core/theme/archive_skin.dart';
 import '../../core/theme/magi_skin.dart';
 import '../../core/theme/overtone_theme.dart';
 import '../../shared/widgets/archive_chrome.dart';
-import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/magi_chrome.dart';
 import '../../core/theme/overtone_tokens.dart';
 import '../../core/theme/responsive.dart';
@@ -121,7 +119,10 @@ class _QuickEntriesState extends ConsumerState<QuickEntries>
   void _like() {
     ref.read(fmControllerProvider.notifier).like();
     ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(content: Text(context.l10n.yiJiaRuWoXiHuan), duration: Duration(seconds: 1)),
+      SnackBar(
+        content: Text(context.l10n.yiJiaRuWoXiHuan),
+        duration: Duration(seconds: 1),
+      ),
     );
   }
 
@@ -247,7 +248,6 @@ class DiscoveryEntryCard extends StatelessWidget {
     final theme = OvertoneTheme.of(context);
     final archive = ArchiveSkinActive.of(context);
     final magi = ArchiveSkinActive.skinOf(context).isEva;
-    final glass = ArchiveSkinActive.skinOf(context).isGlass;
     final ev = context.eva;
     if (magi) {
       return _MagiEntryCard(
@@ -262,7 +262,7 @@ class DiscoveryEntryCard extends StatelessWidget {
     }
     final card = Material(
       key: const ValueKey('discovery_entry_card'),
-      color: glass ? Colors.transparent : theme.surface,
+      color: theme.surface,
       elevation: magi ? 6 : 0,
       shadowColor: ev.accent.withValues(alpha: 0.45),
       borderRadius: BorderRadius.circular(archive ? 0 : OvertoneRadius.card),
@@ -355,14 +355,7 @@ class DiscoveryEntryCard extends StatelessWidget {
         ),
       ),
     );
-    return glass
-        ? LiquidGlass(
-            tier: GlassTier.regular,
-            radius: OvertoneRadius.card,
-            padding: EdgeInsets.zero,
-            child: card,
-          )
-        : card;
+    return card;
   }
 }
 
@@ -379,7 +372,6 @@ class RecommendHubEntryCard extends StatelessWidget {
     final theme = OvertoneTheme.of(context);
     final archive = ArchiveSkinActive.of(context);
     final magi = ArchiveSkinActive.skinOf(context).isEva;
-    final glass = ArchiveSkinActive.skinOf(context).isGlass;
     final ev = context.eva;
     final dayStr = DateTime.now().day.toString();
     if (magi) {
@@ -394,7 +386,7 @@ class RecommendHubEntryCard extends StatelessWidget {
     }
     final card = Material(
       key: const ValueKey('recommend_hub_entry_card'),
-      color: glass ? Colors.transparent : theme.surface,
+      color: theme.surface,
       elevation: magi ? 6 : 0,
       shadowColor: ev.accent.withValues(alpha: 0.45),
       borderRadius: BorderRadius.circular(archive ? 0 : OvertoneRadius.card),
@@ -500,14 +492,7 @@ class RecommendHubEntryCard extends StatelessWidget {
         ),
       ),
     );
-    return glass
-        ? LiquidGlass(
-            tier: GlassTier.regular,
-            radius: OvertoneRadius.card,
-            padding: EdgeInsets.zero,
-            child: card,
-          )
-        : card;
+    return card;
   }
 }
 
@@ -533,12 +518,8 @@ class _MagiEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ev = context.eva;
-    final stampColor = stampInverted
-        ? ev.textPrimary
-        : ev.accent;
-    final stampTextColor = stampInverted
-        ? ev.bgBase
-        : ev.textPrimary;
+    final stampColor = stampInverted ? ev.textPrimary : ev.accent;
+    final stampTextColor = stampInverted ? ev.bgBase : ev.textPrimary;
     return Material(
       color: ev.panel,
       child: InkWell(

@@ -10,7 +10,6 @@ import 'package:window_manager/window_manager.dart';
 import '../../core/models/track.dart';
 import '../../core/platform.dart' show isDesktopPlatform;
 import '../../core/theme/archive_skin.dart';
-import '../../core/theme/glass_tokens.dart';
 import '../../core/theme/magi_skin.dart';
 import '../../shared/widgets/magi_chrome.dart';
 
@@ -22,7 +21,6 @@ import '../../features/player/intelligent_mode.dart';
 import '../../features/player/player_controller.dart';
 import '../../features/settings/settings_controller.dart';
 import '../../shared/widgets/common.dart';
-import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/player_icon_buttons.dart';
 import '../../shared/widgets/cover_box.dart';
 import '../../shared/widgets/cover_viewer.dart';
@@ -2964,15 +2962,6 @@ class _ControlBar extends ConsumerWidget {
         ),
       ),
     );
-    // 玻璃皮肤：控制面做成玻璃胶囊（常规档），模糊只透出胶囊正下方的封面渐变。
-    if (context.isGlassSkin) {
-      return LiquidGlass(
-        tier: GlassTier.regular,
-        radius: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: controls,
-      );
-    }
     return controls;
   }
 

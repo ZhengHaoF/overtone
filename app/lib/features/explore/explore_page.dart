@@ -10,14 +10,12 @@ import '../../core/source/features.dart';
 import '../../core/source/music_platform.dart';
 import '../../core/source/registry.dart';
 import '../../core/theme/archive_skin.dart';
-import '../../core/theme/glass_tokens.dart';
 import '../../core/theme/magi_skin.dart';
 import '../../core/theme/overtone_tokens.dart';
 import '../../features/player/player_controller.dart';
 import '../../features/fm/fm_controller.dart';
 import '../../features/settings/settings_controller.dart';
 import '../../shared/widgets/archive_chrome.dart';
-import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/async_body.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/magi_chrome.dart';
@@ -311,8 +309,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                   const QuickEntries(),
                 ] else if (archive) ...[
                   ArchiveKicker(
-                    left:
-                        context.l10n.meiRiFaXian((_source ?? settings.effectiveDefaultSource).label),
+                    left: context.l10n.meiRiFaXian(
+                      (_source ?? settings.effectiveDefaultSource).label,
+                    ),
                     right: _archiveDate(),
                   ),
                   const SizedBox(height: 14),
@@ -349,7 +348,10 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                 ] else ...[
                   Text(greeting, style: theme.greeting),
                   const SizedBox(height: 4),
-                  Text(context.l10n.faXianHaoYinLeWeiNiJingXuanJinRiXuanLv, style: theme.caption),
+                  Text(
+                    context.l10n.faXianHaoYinLeWeiNiJingXuanJinRiXuanLv,
+                    style: theme.caption,
+                  ),
                   const SizedBox(height: 6),
                   SourceLabel(
                     platform: _source ?? settings.effectiveDefaultSource,
@@ -740,7 +742,6 @@ class _SearchPill extends StatelessWidget {
     final theme = OvertoneTheme.of(context);
     final archive = ArchiveSkinActive.of(context);
     final magi = ArchiveSkinActive.skinOf(context).isEva;
-    final glass = ArchiveSkinActive.skinOf(context).isGlass;
     final ev = context.eva;
     return Hero(
       tag: OvertoneHeroTags.searchBar,
@@ -748,7 +749,7 @@ class _SearchPill extends StatelessWidget {
       child: Builder(
         builder: (context) {
           final pill = Material(
-            color: glass ? Colors.transparent : (magi ? ev.panel : theme.surface),
+            color: magi ? ev.panel : theme.surface,
             borderRadius: BorderRadius.circular(
               archive ? 0 : OvertoneRadius.button,
             ),
@@ -824,14 +825,7 @@ class _SearchPill extends StatelessWidget {
               ),
             ),
           );
-          // 玻璃皮肤：搜索胶囊用薄档，直接坐在氛围底的柔光上。
-          if (!glass) return pill;
-          return LiquidGlass(
-            tier: GlassTier.thin,
-            radius: OvertoneRadius.button,
-            padding: EdgeInsets.zero,
-            child: pill,
-          );
+          return pill;
         },
       ),
     );
