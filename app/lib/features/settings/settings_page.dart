@@ -988,12 +988,15 @@ class _LanInteropTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = OvertoneTheme.of(context);
     final lan = ref.watch(lanSessionProvider);
+    final carStatus = lan.carConnected
+        ? "车机已连接${lan.carDevice.isEmpty ? '' : '（${lan.carDevice}）'}"
+        : '车机未连接';
     return SwitchListTile(
       secondary: Icon(Icons.directions_car_outlined, color: theme.textSecondary),
       title: Text('自动接受新设备', style: theme.body),
       subtitle: Text(
         lan.serverRunning
-            ? '已配对 ${lan.pairedCount} 台 · 本机「${lan.serverName}」'
+            ? '已配对 ${lan.pairedCount} 台 · 本机「${lan.serverName}」\n$carStatus'
             : '服务未运行',
         style: theme.caption,
       ),
