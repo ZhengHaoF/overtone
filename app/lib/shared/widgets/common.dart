@@ -627,9 +627,11 @@ class TrackTile extends StatelessWidget {
                       style: titleStyle,
                     ),
                     const SizedBox(height: 4),
+                    // 歌手贴左、角标（VIP / 音质 / 音源）集群贴右：歌手名长短
+                    // 不一时角标会跟着往右挪，整列看着歪；右对齐后角标边界成一条竖线。
                     Row(
                       children: [
-                        Flexible(
+                        Expanded(
                           child: Semantics(
                             button: onArtistTap != null,
                             enabled: onArtistTap != null,
@@ -649,10 +651,12 @@ class TrackTile extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (track.isVip) ...[
-                          const SizedBox(width: 6),
+                        if (track.isVip ||
+                            _listQualityBadge(track) != null ||
+                            showSource)
+                          const SizedBox(width: 8),
+                        if (track.isVip)
                           const QualityBadge(label: 'VIP', solid: true),
-                        ],
                         if (_listQualityBadge(track) != null) ...[
                           const SizedBox(width: 6),
                           QualityBadge(label: _listQualityBadge(track)!),
