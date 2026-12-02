@@ -146,19 +146,9 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   onTap: () => showExperimentalUiPicker(context, ref),
                 ),
-                ListTile(
-                  leading: Icon(
-                    Icons.water_drop_outlined,
-                    color: theme.textSecondary,
-                  ),
-                  title: Text(context.l10n.yeTaiBoLi, style: theme.body),
-                  subtitle: Text(
-                    context.l10n.yeTaiBoLiShiFan,
-                    style: theme.caption,
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push('/liquid-glass-demo'),
-                ),
+                // 「液态玻璃」演示入口已从实验UI里撤掉：它只是材质示范页，
+                // 不是可切换的实验皮肤，混在「实验UI」里读着像能选中生效。
+                // 演示页本身保留（路由 /liquid-glass-demo 仍在）。
               ],
             ),
             if (isDesktopPlatform)
