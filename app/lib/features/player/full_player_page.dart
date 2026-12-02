@@ -2481,13 +2481,22 @@ class _TrackMetaRow extends StatelessWidget {
                         const SizedBox(width: 6),
                         // 当前曲目来自哪个音源（混排队列里尤其需要）。
                         SourceBadge(platform: track.platform),
+                        // 手机播放页：VIP 跟着「歌手 · 来源」这行走，右半边只剩
+                        // 一个「⋮ 更多」，不再让孤零零的徽标占着曲名右侧。
+                        if (!showQuality && track.isVip) ...[
+                          const SizedBox(width: 6),
+                          const QualityBadge(label: 'VIP', solid: true),
+                        ],
                       ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              _PlayerQualityChip(track: track, showQuality: showQuality),
+              if (showQuality)
+                _PlayerQualityChip(track: track)
+              else
+                _PlayerMoreButton(track: track),
             ],
           ),
         ),
@@ -2558,20 +2567,12 @@ class _PlayerErrorNotice extends StatelessWidget {
 
 /// 播放页音质区域：VIP 与实际音质并排展示；音质 chip 可点切换。
 class _PlayerQualityChip extends ConsumerWidget {
-  const _PlayerQualityChip({
-    required this.track,
-    this.compact = false,
-    this.showQuality = true,
-  });
+  const _PlayerQualityChip({required this.track, this.compact = false});
 
   final Track track;
 
   /// 窄屏顶栏只保留 VIP / 音质徽标，隐藏倍速、桌面歌词等次级入口。
   final bool compact;
-
-  /// 音质徽标是否就地显示。手机播放页把音质挪到进度条下方的时间行中间
-  /// （纯文字，对齐网易云的信息层级），这里只保留 VIP 与几个次级入口。
-  final bool showQuality;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2588,45 +2589,37 @@ class _PlayerQualityChip extends ConsumerWidget {
           const QualityBadge(label: 'VIP', solid: true),
           const SizedBox(width: 4),
         ],
-        if (showQuality)
-          InkWell(
-            borderRadius: BorderRadius.circular(OvertoneRadius.small),
-            onTap: () => showQualitySheet(context, ref),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  QualityBadge(
-                    label: quality.badge,
-                    solid:
-                        quality == AppQuality.sq || quality == AppQuality.hiRes,
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.unfold_more_rounded,
-                    size: 14,
-                    color: theme.textSecondary,
-                  ),
-                ],
-              ),
+        InkWell(
+          borderRadius: BorderRadius.circular(OvertoneRadius.small),
+          onTap: () => showQualitySheet(context, ref),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                QualityBadge(
+                  label: quality.badge,
+                  solid:
+                      quality == AppQuality.sq || quality == AppQuality.hiRes,
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.unfold_more_rounded,
+                  size: 14,
+                  color: theme.textSecondary,
+                ),
+              ],
             ),
           ),
-        if (showQuality) ...[
+        ),
+        if (!compact) ...[
           const SizedBox(width: 4),
-          if (!compact) ...[
-            const SpeedChip(),
-            const SizedBox(width: 4),
-            const LyricDisplayButton(),
-            const SizedBox(width: 2),
-            // 逐曲时间微调：全局偏移在设置页，这里只调当前这首。
-            LyricOffsetButton(trackKey: track.identityKey),
-          ],
-        ],
-        // 手机播放页：倍速 / 歌词显示 / 歌词偏移都收进「⋮ 更多」弹层。
-        if (!showQuality) ...[
+          const SpeedChip(),
+          const SizedBox(width: 4),
+          const LyricDisplayButton(),
           const SizedBox(width: 2),
-          _PlayerMoreButton(track: track),
+          // 逐曲时间微调：全局偏移在设置页，这里只调当前这首。
+          LyricOffsetButton(trackKey: track.identityKey),
         ],
       ],
     );
