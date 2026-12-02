@@ -3516,6 +3516,12 @@ abstract class AppLocalizations {
   /// **'收起'**
   String get shouQi;
 
+  /// No description provided for @zhanKai.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get zhanKai;
+
   /// No description provided for @geChiZhengZaiXuJie.
   ///
   /// In zh, this message translates to:

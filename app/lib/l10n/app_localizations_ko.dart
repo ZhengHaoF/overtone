@@ -1804,6 +1804,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get shouQi => '접기';
 
   @override
+  String get zhanKai => '펼치기';
+
+  @override
   String get geChiZhengZaiXuJie => '곡 풀을 채우는 중…';
 
   @override

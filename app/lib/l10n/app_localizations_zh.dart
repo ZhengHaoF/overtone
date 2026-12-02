@@ -1775,6 +1775,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shouQi => '收起';
 
   @override
+  String get zhanKai => '展开';
+
+  @override
   String get geChiZhengZaiXuJie => '歌池正在续接…';
 
   @override

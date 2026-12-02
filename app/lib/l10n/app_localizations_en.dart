@@ -1857,6 +1857,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shouQi => 'Collapse';
 
   @override
+  String get zhanKai => 'Expand';
+
+  @override
   String get geChiZhengZaiXuJie => 'Refilling the pool…';
 
   @override

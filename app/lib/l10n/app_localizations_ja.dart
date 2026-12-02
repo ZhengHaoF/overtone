@@ -1807,6 +1807,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shouQi => '折りたたむ';
 
   @override
+  String get zhanKai => '展開する';
+
+  @override
   String get geChiZhengZaiXuJie => 'プールを補充中…';
 
   @override

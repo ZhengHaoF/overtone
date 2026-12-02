@@ -223,7 +223,10 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
         pageSize: 30,
       );
     } catch (e) {
-      error = _errorText(e, l10n.fengGeGeDanJiaZaiShiBaiQingJianChaWangLuoHouChon);
+      error = _errorText(
+        e,
+        l10n.fengGeGeDanJiaZaiShiBaiQingJianChaWangLuoHouChon,
+      );
     }
     if (!mounted || requestId != _stylePlaylistRequestId) return;
     setState(() {
@@ -246,7 +249,10 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
     try {
       items = await feed.recommendPlaylists(cat: cat);
     } catch (e) {
-      error = _errorText(e, l10n.tuiJianGeDanJiaZaiShiBaiQingJianChaWangLuoHouCho);
+      error = _errorText(
+        e,
+        l10n.tuiJianGeDanJiaZaiShiBaiQingJianChaWangLuoHouCho,
+      );
     }
     if (!mounted || requestId != _playlistRequestId) return;
     setState(() {
@@ -270,7 +276,10 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
     try {
       items = await feed.editorialPlaylists();
     } catch (e) {
-      error = _errorText(e, l10n.bianJiJingXuanJiaZaiShiBaiQingJianChaWangLuoHouC);
+      error = _errorText(
+        e,
+        l10n.bianJiJingXuanJiaZaiShiBaiQingJianChaWangLuoHouC,
+      );
     }
     if (!mounted || requestId != _editorialRequestId) return;
     setState(() {
@@ -391,7 +400,7 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
     if (active == null) {
       return Scaffold(
         backgroundColor: transparentForEva ? Colors.transparent : null,
-        appBar: AppBar(title:  Text(context.l10n.weiNiTuiJian)),
+        appBar: AppBar(title: Text(context.l10n.weiNiTuiJian)),
         body: SourceDisabledView(platform: settings.effectiveDefaultSource),
       );
     }
@@ -402,12 +411,12 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
     return Scaffold(
       backgroundColor: transparentForEva ? Colors.transparent : null,
       appBar: AppBar(
-        title:  Text(context.l10n.weiNiTuiJian),
+        title: Text(context.l10n.weiNiTuiJian),
         actions: [
           if (!auth.isLogged)
             TextButton(
               onPressed: () => context.push('/login'),
-              child:  Text(context.l10n.dengLu),
+              child: Text(context.l10n.dengLu),
             ),
         ],
       ),
@@ -443,11 +452,16 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            auth.isLogged ? greeting : context.l10n.weiNiTuiJian,
+                            auth.isLogged
+                                ? greeting
+                                : context.l10n.weiNiTuiJian,
                             style: theme.greeting,
                           ),
                           const SizedBox(height: 4),
-                          Text(context.l10n.youCiKaiQiHaoXinQing, style: theme.caption),
+                          Text(
+                            context.l10n.youCiKaiQiHaoXinQing,
+                            style: theme.caption,
+                          ),
                           const SizedBox(height: OvertoneSpacing.lg),
                           const _FeatureEntryRow(),
                         ],
@@ -500,7 +514,9 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
                     ),
 
                   // 推荐歌单
-                  SliverToBoxAdapter(child: SectionHeader(title: context.l10n.tuiJianGeDan)),
+                  SliverToBoxAdapter(
+                    child: SectionHeader(title: context.l10n.tuiJianGeDan),
+                  ),
                   // 分类 chips 是酷狗口径（categoryid）；网易个性推荐无分类维度。
                   if (!styleAsPlaylists)
                     SliverToBoxAdapter(
@@ -541,7 +557,9 @@ class _RecommendHubPageState extends ConsumerState<RecommendHubPage> {
                   ),
 
                   // 编辑精选
-                  SliverToBoxAdapter(child:  SectionHeader(title: context.l10n.bianJiJingXuan)),
+                  SliverToBoxAdapter(
+                    child: SectionHeader(title: context.l10n.bianJiJingXuan),
+                  ),
                   ..._playlistSlivers(
                     loading: _editorial.loading,
                     error: _editorial.error,
@@ -846,7 +864,7 @@ class _FeatureCard extends StatelessWidget {
   }
 }
 
-class _StylePanel extends StatelessWidget {
+class _StylePanel extends StatefulWidget {
   const _StylePanel({
     required this.loading,
     required this.error,
@@ -875,11 +893,19 @@ class _StylePanel extends StatelessWidget {
   final VoidCallback onRetry;
   final ValueChanged<int> onTrackTap;
 
+  @override
+  State<_StylePanel> createState() => _StylePanelState();
+}
+
+class _StylePanelState extends State<_StylePanel> {
+  /// 标签区默认折叠，只显示已选中的那几个；点标题行的「展开」看全部。
+  bool _tagsExpanded = false;
+
   StyleTagGroup? get _active {
-    for (final g in groups) {
-      if (g.name == activeGroupName) return g;
+    for (final g in widget.groups) {
+      if (g.name == widget.activeGroupName) return g;
     }
-    return groups.isEmpty ? null : groups.first;
+    return widget.groups.isEmpty ? null : widget.groups.first;
   }
 
   @override
@@ -887,17 +913,30 @@ class _StylePanel extends StatelessWidget {
     final theme = OvertoneTheme.of(context);
     final archive = ArchiveSkinActive.of(context);
 
-    if (loading && tracks.isEmpty && groups.isEmpty) {
+    if (widget.loading && widget.tracks.isEmpty && widget.groups.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(OvertoneSpacing.xl),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (error.isNotEmpty && tracks.isEmpty && groups.isEmpty) {
-      return _SectionStatus(message: error, onRetry: onRetry);
+    if (widget.error.isNotEmpty &&
+        widget.tracks.isEmpty &&
+        widget.groups.isEmpty) {
+      return _SectionStatus(message: widget.error, onRetry: widget.onRetry);
     }
 
     final active = _active;
+    final allTags = active?.child ?? const <StyleTag>[];
+    final selectedTags = allTags
+        .where((tag) => widget.selectedTagIds.contains(tag.id))
+        .toList(growable: false);
+    // 折叠态只留已选中的标签，没选中就整块不出现——十几个标签铺开会把下面的
+    // 歌单顶出屏幕，这才是「太丑」的根因。
+    final tags = _tagsExpanded ? allTags : selectedTags;
+    final canToggle = _tagsExpanded
+        ? allTags.isNotEmpty
+        : allTags.length > selectedTags.length;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: OvertoneSpacing.lg),
       child: Column(
@@ -926,15 +965,45 @@ class _StylePanel extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        summary,
+                        widget.summary,
                         style: theme.caption,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (canToggle)
+                      InkWell(
+                        key: const ValueKey('style-tag-toggle'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () =>
+                            setState(() => _tagsExpanded = !_tagsExpanded),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 8, right: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _tagsExpanded
+                                    ? context.l10n.shouQi
+                                    : context.l10n.zhanKai,
+                                style: theme.caption.copyWith(
+                                  color: theme.primary,
+                                ),
+                              ),
+                              Icon(
+                                _tagsExpanded
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                size: 16,
+                                color: theme.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-                if (groups.isNotEmpty) ...[
+                if (widget.groups.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 34,
@@ -943,15 +1012,15 @@ class _StylePanel extends StatelessWidget {
                       builder: (context, controller, _) => ListView.separated(
                         controller: controller,
                         scrollDirection: Axis.horizontal,
-                        itemCount: groups.length,
+                        itemCount: widget.groups.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (context, index) {
-                          final g = groups[index];
+                          final g = widget.groups[index];
                           final selected = active?.name == g.name;
                           return ChoiceChip(
                             label: Text(g.name),
                             selected: selected,
-                            onSelected: (_) => onGroupTap(g.name),
+                            onSelected: (_) => widget.onGroupTap(g.name),
                             visualDensity: VisualDensity.compact,
                           );
                         },
@@ -959,48 +1028,56 @@ class _StylePanel extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (active != null && active.child.isNotEmpty) ...[
+                if (tags.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final tag in active.child)
-                        FilterChip(
-                          label: Text(tag.name),
-                          selected: selectedTagIds.contains(tag.id),
-                          onSelected: (_) => onTagTap(tag),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                    ],
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        for (final tag in tags)
+                          FilterChip(
+                            label: Text(tag.name),
+                            selected: widget.selectedTagIds.contains(tag.id),
+                            onSelected: (_) => widget.onTagTap(tag),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ],
             ),
           ),
           const SizedBox(height: OvertoneSpacing.md),
-          if (loading && tracks.isEmpty)
+          if (widget.loading && widget.tracks.isEmpty)
             const Center(
               child: Padding(
                 padding: EdgeInsets.all(OvertoneSpacing.lg),
                 child: CircularProgressIndicator(),
               ),
             )
-          else if (tracks.isEmpty)
+          else if (widget.tracks.isEmpty)
             _SectionStatus(
-              message: error.isEmpty ? context.l10n.zanWuFengGeTuiJian : error,
-              onRetry: onRetry,
+              message: widget.error.isEmpty
+                  ? context.l10n.zanWuFengGeTuiJian
+                  : widget.error,
+              onRetry: widget.onRetry,
             )
           else
-            for (var i = 0; i < tracks.length; i++)
+            for (var i = 0; i < widget.tracks.length; i++)
               Builder(
                 builder: (context) {
-                  final track = tracks[i];
+                  final track = widget.tracks[i];
                   return TrackTile(
                     track: track,
-                    isPlaying: isPlaying(track),
+                    isPlaying: widget.isPlaying(track),
                     onArtistTap: artistTapFor(context, track),
-                    onTap: () => onTrackTap(i),
+                    onTap: () => widget.onTrackTap(i),
                   );
                 },
               ),
@@ -1033,7 +1110,7 @@ class _SectionStatus extends StatelessWidget {
             TextButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded, size: 20),
-              label:  Text(context.l10n.chongShi),
+              label: Text(context.l10n.chongShi),
             ),
           ],
         ],
