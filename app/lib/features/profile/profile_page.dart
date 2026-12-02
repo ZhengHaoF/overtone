@@ -10,7 +10,6 @@ import '../../core/source/features.dart';
 import '../../core/source/music_platform.dart';
 import '../../core/source/registry.dart';
 import '../../core/theme/archive_skin.dart';
-import '../../core/theme/glass_tokens.dart';
 import '../../core/theme/hero_tags.dart';
 import '../../core/theme/overtone_theme.dart';
 import '../../core/theme/overtone_tokens.dart';
@@ -25,8 +24,6 @@ import '../../features/settings/settings_controller.dart';
 import '../../shared/widgets/archive_chrome.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/cover_box.dart';
-import '../../shared/widgets/liquid_glass.dart';
-import '../../shared/widgets/settings_pickers.dart';
 import '../../shared/widgets/smooth_scroll.dart';
 import 'package:overtone/l10n/l10n.dart';
 
@@ -41,30 +38,16 @@ class ProfilePage extends ConsumerStatefulWidget {
   ConsumerState<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends ConsumerState<ProfilePage>
-    with SingleTickerProviderStateMixin {
+class _ProfilePageState extends ConsumerState<ProfilePage> {
   /// Distinct tracks in local play history. `null` until the DB answers, so the
   /// tile can render a placeholder instead of a wrong `0`.
   int? _historyCount;
   int _selectedPlaylistTab = 0;
   final GlobalKey _playlistsSectionKey = GlobalKey();
-  final GlobalKey _settingsSectionKey = GlobalKey();
-
-  /// 当前页签镜像。整页已改成单层滚动、没有 TabBarView 兜底重建，
-  /// 内容 sliver 靠 TabController 监听换掉。
-  int _tabIndex = 0;
-
-  /// 页签：0 = 歌单，1 = 设置。
-  ///
-  /// 页签栏吸顶，页签内容不再各自开视口，而是接在同一套滚动里。
-  static List<String> get _tabs => [l10n.geDan, l10n.sheZhi];
-  late final TabController _tabController;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: _tabs.length, vsync: this);
-    _tabController.addListener(_handleTabChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(authControllerProvider.notifier).refreshProfile();
       _loadHistoryCount();
@@ -72,19 +55,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       final platform = ref.read(effectiveAccountSourceProvider);
       ref.read(sourceLibraryProvider(platform).notifier).loadPlaylists();
     });
-  }
-
-  @override
-  void dispose() {
-    _tabController.removeListener(_handleTabChange);
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  /// 页签切换只换内容 sliver，不新建滚动视口，也不复位滚动位置。
-  void _handleTabChange() {
-    if (_tabController.index == _tabIndex) return;
-    setState(() => _tabIndex = _tabController.index);
   }
 
   Future<void> _loadHistoryCount() async {
@@ -141,9 +111,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
               : context.l10n.yiDengLuChaKanGeRenZhongXin)
         : context.l10n.weiDengLuGongKaiNeiRongKeYong;
     final avatarUrl = account.avatarUrl;
-    final sleepLabel = settings.sleepMinutes == 0
-        ? context.l10n.guanBi
-        : context.l10n.fenZhong(settings.sleepMinutes);
 
     final playlistStatValue = !account.isLogged
         ? '—'
@@ -174,12 +141,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
         }
         return;
       }
-      if (_tabController.index != 0) {
-        _tabController.animateTo(0);
-        // 内容 sliver 是切完页签之后才建出来的，等这一帧布局完再滚。
-        WidgetsBinding.instance.addPostFrameCallback((_) => revealPlaylists());
-        return;
-      }
       revealPlaylists();
     }
 
@@ -189,43 +150,23 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
         ? (canReadPlaylists ? l10n.xuDengLu : context.l10n.zanBuZhiChi)
         : null;
 
-    // 页签栏：吸顶用，高度取 TabBar 自己的 preferredSize。
-    final tabBar = TabBar(
-      controller: _tabController,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      tabs: [for (final t in _tabs) Tab(text: t)],
-    );
-    // 玻璃皮肤：吸顶页签不铺全宽实底（默认皮肤的 theme.bg 底在氛围底上读作
-    // 一条突兀的白带），改成与页面卡片同节奏的悬浮玻璃胶囊——同 lg 横向
-    // 留白、左对齐包住页签内容（isScrollable 的 TabBar 在松约束下按内容
-    // 收宽）；内容滚到页签底下时由胶囊自带的 bounded 模糊磨砂承接（同迷你
-    // 播放条，常驻一层 BackdropFilter）。其它皮肤维持 ColoredBox 原样。
-    final glassTabs = context.isGlassSkin;
-    final tabHeader = glassTabs
-        ? Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OvertoneSpacing.lg,
-              vertical: 6,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: LiquidGlass(
-                tier: GlassTier.thin,
-                radius: OvertoneRadius.card,
-                child: tabBar,
-              ),
-            ),
-          )
-        : tabBar;
-    final tabHeaderExtent =
-        tabBar.preferredSize.height + (glassTabs ? 12.0 : 0.0);
-
     return ArchivePageScaffold(
       // 页头对齐「探索发现」：顶部居中页面标题。
-      appBar: AppBar(title: Text(context.l10n.woDe)),
-      // 单层滚动：身份卡、统计卡、入口卡组、页签栏与页签内容全排在同一
-      // 条 CustomScrollView 里，任何一段都不再有自己的滚动视口。
+      // 右上角齿轮是「设置」的唯一入口（原「歌单 / 设置」页签已移除，
+      // 设置内容也不再在这里复制一份，统一进 /settings）。
+      appBar: AppBar(
+        title: Text(context.l10n.woDe),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: context.l10n.sheZhi,
+            onPressed: () => context.push('/settings'),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      // 单层滚动：身份卡、统计卡、入口卡组与歌单全排在同一条
+      // CustomScrollView 里，任何一段都不再有自己的滚动视口。
       body: SmoothCustomScrollView(
         slivers: [
           // 账号源切换条：多源启用才出（账号身份按源区分，不混排）。
@@ -253,7 +194,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                 ),
               ),
             ),
-          // 身份卡常驻：切到「设置」页签也不该丢掉账号身份与乐库统计。
+          // 身份卡常驻：账号身份与乐库统计始终在页首。
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -352,206 +293,145 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
               ),
             ),
           ),
-          // 与「探索发现」同一套页签样式：左对齐、可横向滚；吸顶。
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _PinnedTabBarDelegate(
-              height: tabHeaderExtent,
-              background: theme.bg,
-              // 玻璃皮肤下 child 自带材质（悬浮胶囊），不铺全宽实底。
-              opaqueBackdrop: !glassTabs,
-              child: tabHeader,
-            ),
-          ),
-          // 页签内容直接接在同一套滚动里（旧结构的 TabBarView 已移除）。
-          if (_tabIndex == 0)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  OvertoneSpacing.lg,
-                  OvertoneSpacing.md,
-                  OvertoneSpacing.lg,
-                  0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // 入口已上移到统计卡下方的圆角卡组（只收真实入口）：
-                    // 「本地音乐 / 下载管理」这类无真实能力的占位入口不再复活。
-                    // 云盘是账号资产：当前账号源具备该能力才显示（酷狗/网易都有）；
-                    // 再 AND 功能子开关（设置里关掉「音乐云盘」即隐藏）。
-                    if (musicSourceRegistry?.capability<CloudDiskSource>(
-                              accountPlatform,
-                            ) !=
-                            null &&
-                        settings.isFeatureEnabled(
-                          accountPlatform,
-                          SourceFeature.cloud,
-                        )) ...[
-                      GlassSurface(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: _LinkTile(
-                          icon: Icons.cloud_rounded,
-                          title: context.l10n.yinYueYunPan,
-                          subtitle: account.isLogged
-                              ? context.l10n.yunDuanSiYouWenJianKu
-                              : context.l10n.dengLuHouChaKanYunPan,
-                          onTap: () => context.push('/cloud'),
-                        ),
-                      ),
-                      const SizedBox(height: OvertoneSpacing.md),
-                    ],
+          // 歌单直接接在同一套滚动里（原「歌单 / 设置」页签已移除：
+          // 设置统一走右上角齿轮 → /settings，不再在本页复制一份快捷项）。
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OvertoneSpacing.lg,
+                OvertoneSpacing.md,
+                OvertoneSpacing.lg,
+                0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 入口已上移到统计卡下方的圆角卡组（只收真实入口）：
+                  // 「本地音乐 / 下载管理」这类无真实能力的占位入口不再复活。
+                  // 云盘是账号资产：当前账号源具备该能力才显示（酷狗/网易都有）；
+                  // 再 AND 功能子开关（设置里关掉「音乐云盘」即隐藏）。
+                  if (musicSourceRegistry?.capability<CloudDiskSource>(
+                            accountPlatform,
+                          ) !=
+                          null &&
+                      settings.isFeatureEnabled(
+                        accountPlatform,
+                        SourceFeature.cloud,
+                      )) ...[
                     GlassSurface(
-                      key: _playlistsSectionKey,
-                      padding: const EdgeInsets.all(OvertoneSpacing.lg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                context.l10n.woDeGeDan,
-                                style: theme.section.copyWith(fontSize: 15),
-                              ),
-                              const Spacer(),
-                              if (account.isLogged)
-                                IconButton(
-                                  icon: library.loading
-                                      ? const SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.refresh_rounded,
-                                          size: 20,
-                                        ),
-                                  tooltip: context.l10n.shuaXinGeDan,
-                                  onPressed: library.loading
-                                      ? null
-                                      : () => ref
-                                            .read(
-                                              sourceLibraryProvider(
-                                                accountPlatform,
-                                              ).notifier,
-                                            )
-                                            .loadPlaylists(force: true),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: OvertoneSpacing.md),
-                          if (!account.isLogged) ...[
-                            _playlistPlaceholder(
-                              theme: theme,
-                              message: canReadPlaylists
-                                  ? context.l10n
-                                        .dengLuZhangHaoHouJiKeTongBuZiJianYuShouCangG(
-                                          accountPlatform.label,
-                                        )
-                                  : context.l10n.zanWuYunDuanGeDan(
-                                      accountPlatform.label,
-                                    ),
-                              loginRoute: canReadPlaylists
-                                  ? loginRouteFor(accountPlatform)
-                                  : null,
-                            ),
-                          ] else ...[
-                            Center(
-                              child: SegmentedButton<int>(
-                                segments: [
-                                  ButtonSegment<int>(
-                                    value: 0,
-                                    label: Text(
-                                      context.l10n.ziJian(
-                                        library.createdPlaylists.length,
-                                      ),
-                                    ),
-                                  ),
-                                  ButtonSegment<int>(
-                                    value: 1,
-                                    label: Text(
-                                      context.l10n.shouCang_2(
-                                        library.collectedPlaylists.length,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                selected: {_selectedPlaylistTab},
-                                onSelectionChanged: (set) => setState(
-                                  () => _selectedPlaylistTab = set.first,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: OvertoneSpacing.md),
-                            ..._buildPlaylistList(
-                              _selectedPlaylistTab == 0
-                                  ? library.createdPlaylists
-                                  : library.collectedPlaylists,
-                              isCreatedTab: _selectedPlaylistTab == 0,
-                              isLoading: library.loading && !library.loaded,
-                              error: library.error,
-                              theme: theme,
-                            ),
-                          ],
-                        ],
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: _LinkTile(
+                        icon: Icons.cloud_rounded,
+                        title: context.l10n.yinYueYunPan,
+                        subtitle: account.isLogged
+                            ? context.l10n.yunDuanSiYouWenJianKu
+                            : context.l10n.dengLuHouChaKanYunPan,
+                        onTap: () => context.push('/cloud'),
                       ),
                     ),
+                    const SizedBox(height: OvertoneSpacing.md),
                   ],
-                ),
-              ),
-            )
-          else
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  OvertoneSpacing.lg,
-                  OvertoneSpacing.md,
-                  OvertoneSpacing.lg,
-                  0,
-                ),
-                child: GlassSurface(
-                  key: _settingsSectionKey,
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    children: [
-                      _LinkTile(
-                        icon: Icons.settings_outlined,
-                        title: context.l10n.gengDuoSheZhi,
-                        onTap: () => context.push('/settings'),
-                      ),
-                      // Theme-colored tiles must not be const — Flutter skips
-                      // rebuild when the const instance is identical after a
-                      // theme switch.
-                      _LinkTile(
-                        icon: Icons.timer_rounded,
-                        title: context.l10n.dingShiTingZhi,
-                        subtitle: sleepLabel,
-                        onTap: () => _showSleepSheet(context),
-                      ),
-                      _LinkTile(
-                        icon: Icons.music_note_rounded,
-                        title: context.l10n.yinZhiSheZhi,
-                        subtitle: settings.qualityLabel,
-                        onTap: () => _showQualitySheet(context),
-                      ),
-                      _LinkTile(
-                        icon: Icons.palette_outlined,
-                        title: context.l10n.zhuTiWaiGuan,
-                        subtitle: settings.themeModeLabel,
-                        onTap: () => _showThemeSheet(context),
-                      ),
-                      _LinkTile(
-                        icon: Icons.info_outline_rounded,
-                        title: context.l10n.guanYu,
-                        onTap: () => _showAboutSheet(context),
-                      ),
-                    ],
+                  GlassSurface(
+                    key: _playlistsSectionKey,
+                    padding: const EdgeInsets.all(OvertoneSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              context.l10n.woDeGeDan,
+                              style: theme.section.copyWith(fontSize: 15),
+                            ),
+                            const Spacer(),
+                            if (account.isLogged)
+                              IconButton(
+                                icon: library.loading
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 20,
+                                      ),
+                                tooltip: context.l10n.shuaXinGeDan,
+                                onPressed: library.loading
+                                    ? null
+                                    : () => ref
+                                          .read(
+                                            sourceLibraryProvider(
+                                              accountPlatform,
+                                            ).notifier,
+                                          )
+                                          .loadPlaylists(force: true),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: OvertoneSpacing.md),
+                        if (!account.isLogged) ...[
+                          _playlistPlaceholder(
+                            theme: theme,
+                            message: canReadPlaylists
+                                ? context.l10n
+                                      .dengLuZhangHaoHouJiKeTongBuZiJianYuShouCangG(
+                                        accountPlatform.label,
+                                      )
+                                : context.l10n.zanWuYunDuanGeDan(
+                                    accountPlatform.label,
+                                  ),
+                            loginRoute: canReadPlaylists
+                                ? loginRouteFor(accountPlatform)
+                                : null,
+                          ),
+                        ] else ...[
+                          Center(
+                            child: SegmentedButton<int>(
+                              segments: [
+                                ButtonSegment<int>(
+                                  value: 0,
+                                  label: Text(
+                                    context.l10n.ziJian(
+                                      library.createdPlaylists.length,
+                                    ),
+                                  ),
+                                ),
+                                ButtonSegment<int>(
+                                  value: 1,
+                                  label: Text(
+                                    context.l10n.shouCang_2(
+                                      library.collectedPlaylists.length,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              selected: {_selectedPlaylistTab},
+                              onSelectionChanged: (set) => setState(
+                                () => _selectedPlaylistTab = set.first,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: OvertoneSpacing.md),
+                          ..._buildPlaylistList(
+                            _selectedPlaylistTab == 0
+                                ? library.createdPlaylists
+                                : library.collectedPlaylists,
+                            isCreatedTab: _selectedPlaylistTab == 0,
+                            isLoading: library.loading && !library.loaded,
+                            error: library.error,
+                            theme: theme,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
+          ),
           // 底部留白全页只算一次：内容 sliver 自己不再带底距，
           // 避免与这层叠加成双份、或被悬浮 Dock 压住。
           SliverToBoxAdapter(child: SizedBox(height: listBottomSpacer)),
@@ -692,84 +572,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     }).toList();
   }
 
-  /// 定时停止 / 音质设置 / 关于 reuse the exact pickers the Settings page
-  /// uses, so a change made here is reflected there and vice versa.
-  void _showSleepSheet(BuildContext context) => showSleepPicker(context, ref);
-
-  void _showQualitySheet(BuildContext context) =>
-      showQualityPicker(context, ref);
-
-  void _showAboutSheet(BuildContext context) => showAboutSheet(context);
-
-  void _showThemeSheet(BuildContext context) {
-    showOvertoneBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final theme = OvertoneTheme.of(context);
-            final current = ref.watch(settingsControllerProvider).themeMode;
-            Widget tile(
-              AppThemeMode value,
-              IconData icon,
-              String title,
-              String sub,
-            ) {
-              final selected = current == value;
-              return ListTile(
-                leading: Icon(
-                  icon,
-                  color: selected ? theme.primary : theme.textSecondary,
-                ),
-                title: Text(title, style: theme.body),
-                subtitle: Text(sub, style: theme.caption),
-                trailing: selected
-                    ? Icon(Icons.check_rounded, color: theme.primary)
-                    : null,
-                onTap: () async {
-                  await ref
-                      .read(settingsControllerProvider.notifier)
-                      .setThemeMode(value);
-                  if (sheetContext.mounted) {
-                    setSheetState(() {});
-                    Navigator.of(sheetContext).pop();
-                  }
-                },
-              );
-            }
-
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 12),
-                Text(context.l10n.zhuTiWaiGuan, style: theme.section),
-                const SizedBox(height: 8),
-                tile(
-                  AppThemeMode.dark,
-                  Icons.dark_mode_rounded,
-                  context.l10n.shenSe,
-                  context.l10n.gaiNianBanMoRenShenSe,
-                ),
-                tile(
-                  AppThemeMode.light,
-                  Icons.light_mode_rounded,
-                  context.l10n.qianSe,
-                  context.l10n.qianSeWanZhengShiPei,
-                ),
-                tile(
-                  AppThemeMode.system,
-                  Icons.brightness_auto_rounded,
-                  context.l10n.genSuiXiTong,
-                  context.l10n.suiXiTongShenQianSeQieHuan,
-                ),
-                const SizedBox(height: 12),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
+  // 原「设置」页签里的快捷项（更多设置 / 定时停止 / 音质 / 主题外观 / 关于）
+  // 已整体移除：这些都只在 /settings 里维护一份，避免两处入口同一份设置。
 }
 
 class _Stat extends StatelessWidget {
@@ -1037,51 +841,5 @@ class _PlaylistTileCover extends ConsumerWidget {
         ),
       ),
     );
-  }
-}
-
-/// 「我的」页吸顶页签栏。
-///
-/// 整页改成单层滚动后，页签栏钉在顶部（[SliverPersistentHeader.pinned]），
-/// 背景必须不透明——内容会从下面滚过去，透明底会和正文糊在一起。
-class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
-  const _PinnedTabBarDelegate({
-    required this.height,
-    required this.background,
-    required this.child,
-    this.opaqueBackdrop = true,
-  });
-
-  /// 取 [TabBar.preferredSize] 的高度（含指示条），不写死数字。
-  final double height;
-  final Color background;
-  final Widget child;
-
-  /// true（默认）：铺满宽 [background] 实底——内容滚到页签底下时兜住文字。
-  /// false：child 自带材质（玻璃皮肤的悬浮胶囊，自带 bounded 模糊），不铺底。
-  final bool opaqueBackdrop;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    if (!opaqueBackdrop) return child;
-    return ColoredBox(color: background, child: child);
-  }
-
-  @override
-  bool shouldRebuild(covariant _PinnedTabBarDelegate oldDelegate) {
-    return oldDelegate.height != height ||
-        oldDelegate.background != background ||
-        oldDelegate.opaqueBackdrop != opaqueBackdrop ||
-        oldDelegate.child != child;
   }
 }

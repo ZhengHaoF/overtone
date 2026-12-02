@@ -95,7 +95,10 @@ class _LyricDisplaySheetBody extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: Text(context.l10n.xianShiFanYi, style: theme.body),
-              subtitle: Text(context.l10n.geCiXiaFangXianShiZhongWenYiWen, style: theme.caption),
+              subtitle: Text(
+                context.l10n.geCiXiaFangXianShiZhongWenYiWen,
+                style: theme.caption,
+              ),
               value: settings.lyricTranslation,
               onChanged: controller.setLyricTranslation,
             ),
@@ -103,7 +106,10 @@ class _LyricDisplaySheetBody extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: Text(context.l10n.xianShiLuoMaYin, style: theme.body),
-              subtitle: Text(context.l10n.riWenDengYinYiXianShiZaiFuXing, style: theme.caption),
+              subtitle: Text(
+                context.l10n.riWenDengYinYiXianShiZaiFuXing,
+                style: theme.caption,
+              ),
               value: settings.lyricRomanization,
               onChanged: controller.setLyricRomanization,
             ),
@@ -112,7 +118,10 @@ class _LyricDisplaySheetBody extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: Text(context.l10n.xuanFuGeCi, style: theme.body),
-                subtitle: Text(context.l10n.xuanFuChuangXianShiZhuoMianGeCiKeTuoDongSuoDing, style: theme.caption),
+                subtitle: Text(
+                  context.l10n.xuanFuChuangXianShiZhuoMianGeCiKeTuoDongSuoDing,
+                  style: theme.caption,
+                ),
                 value: settings.desktopLyricEnabled,
                 onChanged: (v) async {
                   final bridge = ref.read(androidLyricBridgeProvider);
@@ -130,7 +139,7 @@ class _LyricDisplaySheetBody extends ConsumerWidget {
             const SizedBox(height: OvertoneSpacing.sm),
             // 字号 / 行间距：拖动中只改内存态做即时预览（播放页同时可见），
             // 松手才落盘，避免一次拖动写几十次 SharedPreferences。
-            _LyricScaleSlider(
+            LyricScaleSlider(
               label: context.l10n.geCiZiHao,
               value: settings.lyricFontScale,
               min: kLyricFontScaleMin,
@@ -138,7 +147,7 @@ class _LyricDisplaySheetBody extends ConsumerWidget {
               onChanged: (v) => controller.setLyricFontScale(v, persist: false),
               onChangeEnd: (v) => controller.setLyricFontScale(v),
             ),
-            _LyricScaleSlider(
+            LyricScaleSlider(
               label: context.l10n.geCiHangJianJu,
               value: settings.lyricSpacingScale,
               min: kLyricSpacingScaleMin,
@@ -150,9 +159,9 @@ class _LyricDisplaySheetBody extends ConsumerWidget {
             // 已是默认值时置灰，避免「点了没反应」的错觉。
             Center(
               child: TextButton(
-                onPressed: settings.lyricFontScale == 1 &&
-                        settings.lyricSpacingScale ==
-                            kLyricSpacingScaleDefault
+                onPressed:
+                    settings.lyricFontScale == 1 &&
+                        settings.lyricSpacingScale == kLyricSpacingScaleDefault
                     ? null
                     : () {
                         controller.setLyricFontScale(1);
@@ -160,7 +169,7 @@ class _LyricDisplaySheetBody extends ConsumerWidget {
                           kLyricSpacingScaleDefault,
                         );
                       },
-                child:  Text(context.l10n.huiFuMoRen),
+                child: Text(context.l10n.huiFuMoRen),
               ),
             ),
             const SizedBox(height: OvertoneSpacing.sm),
@@ -270,7 +279,11 @@ class _LyricOffsetSheetBody extends ConsumerWidget {
             ),
             const SizedBox(height: OvertoneSpacing.sm),
             Text(
-              context.l10n.benQuWeiTiaoQuanJuHeJiShengXiao(_fmt(trackOffset), _fmt(settings.lyricOffsetMs), _fmt(total)),
+              context.l10n.benQuWeiTiaoQuanJuHeJiShengXiao(
+                _fmt(trackOffset),
+                _fmt(settings.lyricOffsetMs),
+                _fmt(total),
+              ),
               textAlign: TextAlign.center,
               style: theme.body,
             ),
@@ -307,7 +320,7 @@ class _LyricOffsetSheetBody extends ConsumerWidget {
                         reset: true,
                       )
                     : null,
-                child:  Text(context.l10n.chongZhiBenQuWeiTiao),
+                child: Text(context.l10n.chongZhiBenQuWeiTiao),
               ),
             ),
           ],
@@ -324,8 +337,12 @@ class _LyricOffsetSheetBody extends ConsumerWidget {
 }
 
 /// 倍率滑块行：左侧名称 + 右侧百分比读数，下行滑杆。
-class _LyricScaleSlider extends StatelessWidget {
-  const _LyricScaleSlider({
+///
+/// 播放页「歌词显示」弹层与设置页「歌词显示」分组共用同一份实现，
+/// 保证两处外观、步进和落盘时机（拖动只预览、松手落盘）完全一致。
+class LyricScaleSlider extends StatelessWidget {
+  const LyricScaleSlider({
+    super.key,
     required this.label,
     required this.value,
     required this.min,

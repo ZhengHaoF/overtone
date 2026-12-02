@@ -1830,6 +1830,7 @@ class _CollapsedPlayerBodyState extends State<_CollapsedPlayerBody> {
                 child: LyricPositionBuilder(
                   builder: (context, positionMs) => LyricsView(
                     compact: true,
+                    compactRows: 3,
                     lines: widget.player.lyrics,
                     positionMs: positionMs,
                     isPlaying: widget.player.isPlaying,
@@ -2141,6 +2142,7 @@ class _SkinCollapsedPlayerBodyState extends State<_SkinCollapsedPlayerBody> {
           child: LyricPositionBuilder(
             builder: (context, positionMs) => LyricsView(
               compact: true,
+              compactRows: 3,
               lines: widget.player.lyrics,
               positionMs: positionMs,
               isPlaying: widget.player.isPlaying,

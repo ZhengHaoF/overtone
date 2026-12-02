@@ -21,6 +21,7 @@ class LyricsView extends ConsumerStatefulWidget {
     this.status = LyricsStatus.idle,
     this.onTapLine,
     this.compact = false,
+    this.compactRows = 2,
     this.isPlaying = false,
   });
 
@@ -34,6 +35,10 @@ class LyricsView extends ConsumerStatefulWidget {
 
   /// When true, only shows current ± 1 lines (player bottom preview).
   final bool compact;
+
+  /// [compact] 下同时显示几行（1..5）。默认 2 = 上一行 + 当前行；
+  /// 播放器「正在播放」页传 3，让上下各留一行、中间那行照样走字。
+  final int compactRows;
 
   /// 是否正在播放。true 时活动行的逐字扫光由内部 Ticker 按帧插值（平滑）；
   /// false（暂停 / 无逐字时间轴）时退回离散的位置流。
@@ -573,11 +578,22 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
     bool showRo,
     AppSettings settings,
   ) {
-    final start = (activeIndex - 1).clamp(0, widget.lines.length - 1);
-    final visible = widget.lines.skip(start).take(2).toList();
+    final rows = widget.compactRows.clamp(1, 5);
+    final active = activeIndex;
+    var start = active - rows ~/ 2;
+    if (start < 0) start = 0;
+    if (start + rows > widget.lines.length) {
+      start = (widget.lines.length - rows).clamp(0, widget.lines.length - 1);
+    }
+    final end = (start + rows).clamp(0, widget.lines.length);
+    final visible = widget.lines.sublist(start, end);
     // 迷你条 / FM 卡的高度是算出来的（可能只剩 48px），字号倍率在这里收敛，
     // 避免用户把字号调大后在窄条里被 ClipRect 裁掉。
     final scale = settings.lyricFontScale.clamp(0.85, 1.25);
+    final activeStyle = _lineStyle(theme, true)
+        .copyWith(fontSize: 14 * scale, height: 1.25);
+    final idleStyle = _lineStyle(theme, false)
+        .copyWith(fontSize: 13 * scale, height: 1.25);
     return ClipRect(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -585,7 +601,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
         children: [
           for (var i = 0; i < visible.length; i++)
             Padding(
-              // 紧凑条只有两行、高度是算出来的，间距按「相对默认值」折算，
+              // 紧凑条只有几行、高度是算出来的，间距按「相对默认值」折算，
               // 免得把行距拉满时把这一条顶出父容器。
               padding: EdgeInsets.symmetric(
                 vertical:
@@ -593,18 +609,25 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
               ),
               child: Column(
                 children: [
-                  Text(
-                    visible[i].text,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _lineStyle(theme, start + i == activeIndex).copyWith(
-                      fontSize:
-                          (start + i == activeIndex ? 14 : 13) * scale,
-                      height: 1.25,
+                  if (start + i == active)
+                    // 中间那行走字：和车机详情页一样按逐字时间轴着色，
+                    // 暂停或 LRC 无逐字时自动退回整行高亮（_ActiveLine 内部处理）。
+                    _ActiveLine(
+                      line: visible[i],
+                      positionMs: widget.positionMs,
+                      isPlaying: widget.isPlaying,
+                      style: activeStyle,
+                      accent: theme.primary,
+                    )
+                  else
+                    Text(
+                      visible[i].text,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: idleStyle,
                     ),
-                  ),
-                  if (start + i == activeIndex) ...[
+                  if (start + i == active) ...[
                     if (showTr && visible[i].translated != null)
                       Text(
                         visible[i].translated!,

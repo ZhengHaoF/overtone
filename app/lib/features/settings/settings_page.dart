@@ -20,6 +20,7 @@ import '../../core/theme/overtone_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../shared/widgets/archive_chrome.dart';
 import '../../shared/widgets/liquid_glass.dart';
+import '../../shared/widgets/lyric_display_sheet.dart' show LyricScaleSlider;
 import '../../shared/widgets/settings_pickers.dart';
 import '../../shared/widgets/desktop_lyric_style_sheet.dart';
 import '../../shared/widgets/smooth_scroll.dart';
@@ -44,7 +45,7 @@ class SettingsPage extends ConsumerWidget {
     final bili = ref.watch(biliLoginControllerProvider);
 
     return ArchivePageScaffold(
-      appBar: AppBar(title:  Text(context.l10n.sheZhi)),
+      appBar: AppBar(title: Text(context.l10n.sheZhi)),
       body: DesktopContentConstraint.form(
         // 桌面滚轮平滑：与发现页 / 我的 / 历史等页同源（SilkyScroll）。
         // 原来是裸 ListView，桌面滚轮会显得「一格一格跳」。
@@ -103,10 +104,7 @@ class SettingsPage extends ConsumerWidget {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        '${settings.uiScalePercent}%',
-                        style: theme.caption,
-                      ),
+                      Text('${settings.uiScalePercent}%', style: theme.caption),
                       const Icon(Icons.chevron_right_rounded),
                     ],
                   ),
@@ -121,7 +119,8 @@ class SettingsPage extends ConsumerWidget {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (settings.experimentalUi != ExperimentalUiSkin.off) ...[
+                      if (settings.experimentalUi !=
+                          ExperimentalUiSkin.off) ...[
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -167,7 +166,10 @@ class SettingsPage extends ConsumerWidget {
                 title: context.l10n.chuangKou,
                 children: [
                   ListTile(
-                    title: Text(context.l10n.guanBiZhuChuangKouShi, style: theme.body),
+                    title: Text(
+                      context.l10n.guanBiZhuChuangKouShi,
+                      style: theme.body,
+                    ),
                     subtitle: Text(
                       settings.closeBehavior.closeHint,
                       style: theme.caption,
@@ -177,9 +179,14 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   if (isWindowsPlatform)
                     SwitchListTile(
-                      title: Text(context.l10n.renWuLanBoFangJinDu, style: theme.body),
+                      title: Text(
+                        context.l10n.renWuLanBoFangJinDu,
+                        style: theme.body,
+                      ),
                       subtitle: Text(
-                        context.l10n.zaiRenWuLanAnNiuShangXianShiBoFangJinDuBoFangLvZ,
+                        context
+                            .l10n
+                            .zaiRenWuLanAnNiuShangXianShiBoFangJinDuBoFangLvZ,
                         style: theme.caption,
                       ),
                       value: settings.taskbarProgress,
@@ -187,9 +194,14 @@ class SettingsPage extends ConsumerWidget {
                     ),
                   if (isWindowsPlatform)
                     SwitchListTile(
-                      title: Text(context.l10n.renWuLanFengMianYuLan, style: theme.body),
+                      title: Text(
+                        context.l10n.renWuLanFengMianYuLan,
+                        style: theme.body,
+                      ),
                       subtitle: Text(
-                        context.l10n.xuanTingHeChuangKouQieHuanXianShiFengMianXinXiKa,
+                        context
+                            .l10n
+                            .xuanTingHeChuangKouQieHuanXianShiFengMianXinXiKa,
                         style: theme.caption,
                       ),
                       value: settings.taskbarCoverPreview,
@@ -197,9 +209,14 @@ class SettingsPage extends ConsumerWidget {
                     ),
                   if (isWindowsPlatform)
                     SwitchListTile(
-                      title: Text(context.l10n.duLiBoKongHengTiao, style: theme.body),
+                      title: Text(
+                        context.l10n.duLiBoKongHengTiao,
+                        style: theme.body,
+                      ),
                       subtitle: Text(
-                        context.l10n.renWuLanShangFangFuTiaoKeTuoDongTuoJinDuHeDiaoYi,
+                        context
+                            .l10n
+                            .renWuLanShangFangFuTiaoKeTuoDongTuoJinDuHeDiaoYi,
                         style: theme.caption,
                       ),
                       value: settings.taskbarMediaBar,
@@ -220,12 +237,20 @@ class SettingsPage extends ConsumerWidget {
                     ),
                     subtitle: Text(
                       isAndroidPlatform
-                          ? context.l10n.xuanFuChuangXianShiDangQianGeCiKeTuoDongSuoDingD
+                          ? context
+                                .l10n
+                                .xuanFuChuangXianShiDangQianGeCiKeTuoDongSuoDingD
                           : isLinuxPlatform
-                          ? context.l10n.x11DuLiGeCiChuangKeTuoDongHeSuoDingChuanTouWuHeC
+                          ? context
+                                .l10n
+                                .x11DuLiGeCiChuangKeTuoDongHeSuoDingChuanTouWuHeC
                           : (kAutoRestoreDesktopLyric
-                                ? context.l10n.duLiXuanFuChuangXianShiDangQianGeCiKeZhiDingSuoD
-                                : context.l10n.duLiXuanFuChuangXianShiDangQianGeCiShiYanGon),
+                                ? context
+                                      .l10n
+                                      .duLiXuanFuChuangXianShiDangQianGeCiKeZhiDingSuoD
+                                : context
+                                      .l10n
+                                      .duLiXuanFuChuangXianShiDangQianGeCiShiYanGon),
                       style: theme.caption,
                     ),
                     value: settings.desktopLyricEnabled,
@@ -242,8 +267,12 @@ class SettingsPage extends ConsumerWidget {
                             );
                             if (!granted && context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                 SnackBar(
-                                  content: Text(context.l10n.xuYaoXianShiZaiQiTaYingYongShangCengQuanXianCaiN),
+                                SnackBar(
+                                  content: Text(
+                                    context
+                                        .l10n
+                                        .xuYaoXianShiZaiQiTaYingYongShangCengQuanXianCaiN,
+                                  ),
                                   duration: Duration(seconds: 2),
                                 ),
                               );
@@ -265,11 +294,18 @@ class SettingsPage extends ConsumerWidget {
                     },
                   ),
                   SwitchListTile(
-                    title: Text(context.l10n.suoDingGeCiChuang, style: theme.body),
+                    title: Text(
+                      context.l10n.suoDingGeCiChuang,
+                      style: theme.body,
+                    ),
                     subtitle: Text(
                       isAndroidPlatform
-                          ? context.l10n.suoDingHouDianJiChuanTouDaoXiaCengYingYongBiMian
-                          : context.l10n.dianJiChuanTouDaoXiaCengYingYongBiMianDangZhuCao,
+                          ? context
+                                .l10n
+                                .suoDingHouDianJiChuanTouDaoXiaCengYingYongBiMian
+                          : context
+                                .l10n
+                                .dianJiChuanTouDaoXiaCengYingYongBiMianDangZhuCao,
                       style: theme.caption,
                     ),
                     value: settings.desktopLyricLocked,
@@ -280,18 +316,29 @@ class SettingsPage extends ConsumerWidget {
                   ListTile(
                     title: Text(context.l10n.geCiYangShi, style: theme.body),
                     subtitle: Text(
-                      settings.desktopLyricStyle.matchingPreset?.name ?? context.l10n.ziDingYi,
+                      settings.desktopLyricStyle.matchingPreset?.name ??
+                          context.l10n.ziDingYi,
                       style: theme.caption,
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => showDesktopLyricStyleSheet(context, ref),
                   ),
                   ListTile(
-                    title: Text(context.l10n.geCiPianYiQuanJu, style: theme.body),
+                    title: Text(
+                      context.l10n.geCiPianYiQuanJu,
+                      style: theme.body,
+                    ),
                     subtitle: Text(
                       settings.lyricOffsetMs == 0
-                          ? context.l10n.yuXiTongShiJianDuiQiBoFangYeGeCiXianShiLiKeAnDan
-                          : context.l10n.sQuanJuAnGeQuDeWeiTiaoHuiZaiDieJia(settings.lyricOffsetMs > 0 ? '+' : '', (settings.lyricOffsetMs / 1000).toStringAsFixed(1)),
+                          ? context
+                                .l10n
+                                .yuXiTongShiJianDuiQiBoFangYeGeCiXianShiLiKeAnDan
+                          : context.l10n.sQuanJuAnGeQuDeWeiTiaoHuiZaiDieJia(
+                              settings.lyricOffsetMs > 0 ? '+' : '',
+                              (settings.lyricOffsetMs / 1000).toStringAsFixed(
+                                1,
+                              ),
+                            ),
                       style: theme.caption,
                     ),
                     trailing: Row(
@@ -316,11 +363,16 @@ class SettingsPage extends ConsumerWidget {
                     onTap: () => controller.setLyricOffsetMs(0),
                   ),
                   ListTile(
-                    title: Text(context.l10n.chongZhiGeCiWeiZhi, style: theme.body),
+                    title: Text(
+                      context.l10n.chongZhiGeCiWeiZhi,
+                      style: theme.body,
+                    ),
                     subtitle: Text(
                       isAndroidPlatform
                           ? context.l10n.huiDaoPingMuDingBuJuZhongSimple
-                          : context.l10n.huiDaoPingMuDingBuJuZhongLiDingDuan12px,
+                          : context
+                                .l10n
+                                .huiDaoPingMuDingBuJuZhongLiDingDuan12px,
                       style: theme.caption,
                     ),
                     trailing: const Icon(Icons.my_location_rounded),
@@ -334,8 +386,10 @@ class SettingsPage extends ConsumerWidget {
                       }
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                           SnackBar(
-                            content: Text(context.l10n.geCiWeiZhiYiChongZhiWeiDingBuJuZhong),
+                          SnackBar(
+                            content: Text(
+                              context.l10n.geCiWeiZhiYiChongZhiWeiDingBuJuZhong,
+                            ),
                             duration: Duration(seconds: 1),
                           ),
                         );
@@ -350,7 +404,9 @@ class SettingsPage extends ConsumerWidget {
                 ListTile(
                   title: Text(context.l10n.moRenYinZhi, style: theme.body),
                   subtitle: Text(
-                    context.l10n.xinGeMoRenAnCiJieXiBoFangZhongKeQieHuan(settings.qualityLabel),
+                    context.l10n.xinGeMoRenAnCiJieXiBoFangZhongKeQieHuan(
+                      settings.qualityLabel,
+                    ),
                     style: theme.caption,
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -368,9 +424,14 @@ class SettingsPage extends ConsumerWidget {
                   onTap: () => showSleepPicker(context, ref),
                 ),
                 SwitchListTile(
-                  title: Text(context.l10n.shiBaiShiChangShiMvYinPin, style: theme.body),
+                  title: Text(
+                    context.l10n.shiBaiShiChangShiMvYinPin,
+                    style: theme.body,
+                  ),
                   subtitle: Text(
-                    context.l10n.yinYuanBuKeYongShiJieYongGeQuGuanLianQuKuMvDeYin,
+                    context
+                        .l10n
+                        .yinYuanBuKeYongShiJieYongGeQuGuanLianQuKuMvDeYin,
                     style: theme.caption,
                   ),
                   value: settings.mvAudioFallbackEnabled,
@@ -378,18 +439,100 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
+            // 「歌词显示」与播放页那颗歌词图标弹层是同一份设置的**主入口**：
+            // 翻译 / 罗马音 / 字号 / 行间距都在这里，播放页只留一个快捷弹层
+            // 方便边听边调。两者读写同一个 SettingsController，改哪边都同步。
+            _Section(
+              title: context.l10n.geCiXianShi,
+              children: [
+                SwitchListTile(
+                  title: Text(context.l10n.xianShiFanYi, style: theme.body),
+                  subtitle: Text(
+                    context.l10n.geCiXiaFangXianShiZhongWenYiWen,
+                    style: theme.caption,
+                  ),
+                  value: settings.lyricTranslation,
+                  onChanged: controller.setLyricTranslation,
+                ),
+                SwitchListTile(
+                  title: Text(context.l10n.xianShiLuoMaYin, style: theme.body),
+                  subtitle: Text(
+                    context.l10n.riWenDengYinYiXianShiZaiFuXing,
+                    style: theme.caption,
+                  ),
+                  value: settings.lyricRomanization,
+                  onChanged: controller.setLyricRomanization,
+                ),
+                // 字号 / 行间距：拖动中只改内存态做即时预览（悬浮歌词同步），
+                // 松手才落盘，避免一次拖动写几十次 SharedPreferences。
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: LyricScaleSlider(
+                    label: context.l10n.geCiZiHao,
+                    value: settings.lyricFontScale,
+                    min: kLyricFontScaleMin,
+                    max: kLyricFontScaleMax,
+                    onChanged: (v) =>
+                        controller.setLyricFontScale(v, persist: false),
+                    onChangeEnd: (v) => controller.setLyricFontScale(v),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: LyricScaleSlider(
+                    label: context.l10n.geCiHangJianJu,
+                    value: settings.lyricSpacingScale,
+                    min: kLyricSpacingScaleMin,
+                    max: kLyricSpacingScaleMax,
+                    onChanged: (v) =>
+                        controller.setLyricSpacingScale(v, persist: false),
+                    onChangeEnd: (v) => controller.setLyricSpacingScale(v),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    // 已是默认值时置灰，避免「点了没反应」的错觉。
+                    child: TextButton(
+                      onPressed:
+                          settings.lyricFontScale == 1 &&
+                              settings.lyricSpacingScale ==
+                                  kLyricSpacingScaleDefault
+                          ? null
+                          : () {
+                              controller.setLyricFontScale(1);
+                              controller.setLyricSpacingScale(
+                                kLyricSpacingScaleDefault,
+                              );
+                            },
+                      child: Text(context.l10n.huiFuMoRen),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             _Section(
               title: context.l10n.geCiYuFengMian,
               children: [
-                // 翻译 / 罗马音：播放页 VIP/HQ 旁「歌词显示」入口（lyric_display_sheet）。
+                // 翻译 / 罗马音 / 字号 / 行间距见上面「歌词显示」分组。
                 SwitchListTile(
-                  title: Text(context.l10n.suoPingLanYaXianShiGeCi, style: theme.body),
-                  subtitle: Text(context.l10n.xiTongMeiTiFuBiaoTiXianShiGeShouDangQianGeCi, style: theme.caption),
+                  title: Text(
+                    context.l10n.suoPingLanYaXianShiGeCi,
+                    style: theme.body,
+                  ),
+                  subtitle: Text(
+                    context.l10n.xiTongMeiTiFuBiaoTiXianShiGeShouDangQianGeCi,
+                    style: theme.caption,
+                  ),
                   value: settings.mediaLyricSubtitle,
                   onChanged: controller.setMediaLyricSubtitle,
                 ),
                 SwitchListTile(
-                  title: Text(context.l10n.jinWiFiJiaZaiFengMian, style: theme.body),
+                  title: Text(
+                    context.l10n.jinWiFiJiaZaiFengMian,
+                    style: theme.body,
+                  ),
                   value: settings.wifiCoverOnly,
                   onChanged: controller.setWifiCoverOnly,
                 ),
@@ -402,7 +545,9 @@ class SettingsPage extends ConsumerWidget {
                   leading: Icon(Icons.hub_outlined, color: theme.textSecondary),
                   title: Text(context.l10n.moRenYinYuan, style: theme.body),
                   subtitle: Text(
-                    context.l10n.souSuoYuWoXiHuanDeChuShiYinYuan(settings.defaultSourceLabel),
+                    context.l10n.souSuoYuWoXiHuanDeChuShiYinYuan(
+                      settings.defaultSourceLabel,
+                    ),
                     style: theme.caption,
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -445,7 +590,8 @@ class SettingsPage extends ConsumerWidget {
                   icon: Icons.cloud_rounded,
                   platform: MusicPlatform.netease.label,
                   nickname: netease.isLogged ? netease.account!.nickname : '',
-                  guestHint: context.l10n.saoMaDengLuHouKeTongBuGeDanYuBoFangQuanXian,
+                  guestHint:
+                      context.l10n.saoMaDengLuHouKeTongBuGeDanYuBoFangQuanXian,
                   // 已登录时带 relogin，进页直接出新码顶替旧账号。
                   onLogin: () => context.push(
                     netease.isLogged
@@ -478,10 +624,7 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            _Section(
-              title: '车机互联',
-              children: const [_LanInteropTile()],
-            ),
+            _Section(title: '车机互联', children: const [_LanInteropTile()]),
             _Section(
               title: context.l10n.tiaoShi,
               children: [
@@ -490,9 +633,14 @@ class SettingsPage extends ConsumerWidget {
                     Icons.bug_report_outlined,
                     color: theme.textSecondary,
                   ),
-                  title: Text(context.l10n.wangLuoQingQiuRiZhi, style: theme.body),
+                  title: Text(
+                    context.l10n.wangLuoQingQiuRiZhi,
+                    style: theme.body,
+                  ),
                   subtitle: Text(
-                    context.l10n.qingQiuXiangYingCuoWuCeShiWangLuoShiShiTanCeFuZh,
+                    context
+                        .l10n
+                        .qingQiuXiangYingCuoWuCeShiWangLuoShiShiTanCeFuZh,
                     style: theme.caption,
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -509,8 +657,16 @@ class SettingsPage extends ConsumerWidget {
                     Icons.cleaning_services_outlined,
                     color: theme.textSecondary,
                   ),
-                  title: Text(context.l10n.qingLiTuPianHuanCunYuBoFangSouSuoLiShi, style: theme.body),
-                  subtitle: Text(context.l10n.buYingXiangDengLuYuWoXiHuanDuiLieBenDiFuBenHuiYi, style: theme.caption),
+                  title: Text(
+                    context.l10n.qingLiTuPianHuanCunYuBoFangSouSuoLiShi,
+                    style: theme.body,
+                  ),
+                  subtitle: Text(
+                    context
+                        .l10n
+                        .buYingXiangDengLuYuWoXiHuanDuiLieBenDiFuBenHuiYi,
+                    style: theme.caption,
+                  ),
                   onTap: () async {
                     final msg = await controller.clearImageAndHistoryCache();
                     if (context.mounted) {
@@ -526,8 +682,10 @@ class SettingsPage extends ConsumerWidget {
               title: context.l10n.yuYan,
               children: [
                 ListTile(
-                  leading: Icon(Icons.translate_rounded,
-                      color: theme.textSecondary),
+                  leading: Icon(
+                    Icons.translate_rounded,
+                    color: theme.textSecondary,
+                  ),
                   title: Text(context.l10n.jieMianYuYan, style: theme.body),
                   subtitle: Text(settings.language.label, style: theme.caption),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -541,7 +699,9 @@ class SettingsPage extends ConsumerWidget {
                 ListTile(
                   title: Text(context.l10n.fanYin, style: theme.body),
                   subtitle: Text(
-                    context.l10n.xueXiYanJiuXiangDiSanFangKeHuDuanBuTiGongYin(AppInfo.versionLabel),
+                    context.l10n.xueXiYanJiuXiangDiSanFangKeHuDuanBuTiGongYin(
+                      AppInfo.versionLabel,
+                    ),
                     style: theme.caption,
                   ),
                 ),
@@ -605,8 +765,8 @@ List<Widget> _sourceSwitchTiles({
         locked
             ? l10n.dengLuHouKeQiYong(platform.label)
             : (canToggle
-                ? l10n.guanBiHouSouSuoYuGongNengYeBuZaiShiYongGaiYuan
-                : l10n.zuiHouYiGeYinYuanZhiShaoBaoLiuYiGe),
+                  ? l10n.guanBiHouSouSuoYuGongNengYeBuZaiShiYongGaiYuan
+                  : l10n.zuiHouYiGeYinYuanZhiShaoBaoLiuYiGe),
         style: theme.caption,
       ),
       value: enabled,
@@ -636,8 +796,12 @@ List<Widget> _sourceSwitchTiles({
                       ? (f == SourceFeature.cloud
                             // 云盘页本身就是入口，「不再出现在入口」读不通。
                             ? l10n.guanBiHouYinCangYinYueYunPanRuKouYuGaiYuanYunPan
-                            : l10n.guanBiHouGaiYuanBuZaiChuXianZaiRuKou(f.label))
-                      : l10n.yinYuanYiGuanBiCiXiangZanShiBuShengXiao(platform.label)),
+                            : l10n.guanBiHouGaiYuanBuZaiChuXianZaiRuKou(
+                                f.label,
+                              ))
+                      : l10n.yinYuanYiGuanBiCiXiangZanShiBuShengXiao(
+                          platform.label,
+                        )),
             style: theme.caption,
           ),
           value: settings.isFeatureOn(platform, f),
@@ -695,13 +859,15 @@ class _AccountTile extends StatelessWidget {
           TextButton(
             onPressed: onLogin,
             style: _tileActionStyle,
-            child: Text(logged ? context.l10n.qieHuanZhangHao : context.l10n.quDengLu),
+            child: Text(
+              logged ? context.l10n.qieHuanZhangHao : context.l10n.quDengLu,
+            ),
           ),
           if (logout != null)
             TextButton(
               onPressed: logout,
               style: _tileActionStyle,
-              child:  Text(context.l10n.tuiChuDengLu),
+              child: Text(context.l10n.tuiChuDengLu),
             ),
         ],
       ),
@@ -972,7 +1138,10 @@ class _CrashLogEntryState extends State<_CrashLogEntry> {
     return ListTile(
       leading: Icon(Icons.error_outline, color: theme.textSecondary),
       title: Text(context.l10n.bengKuiRiZhi, style: theme.body),
-      subtitle: Text(context.l10n.kuangJiaYuanShengWeiBuHuoCuoWu(_summary), style: theme.caption),
+      subtitle: Text(
+        context.l10n.kuangJiaYuanShengWeiBuHuoCuoWu(_summary),
+        style: theme.caption,
+      ),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => showCrashLogDialog(context),
     );
@@ -992,7 +1161,10 @@ class _LanInteropTile extends ConsumerWidget {
         ? "车机已连接${lan.carDevice.isEmpty ? '' : '（${lan.carDevice}）'}"
         : '车机未连接';
     return SwitchListTile(
-      secondary: Icon(Icons.directions_car_outlined, color: theme.textSecondary),
+      secondary: Icon(
+        Icons.directions_car_outlined,
+        color: theme.textSecondary,
+      ),
       title: Text('自动接受新设备', style: theme.body),
       subtitle: Text(
         lan.serverRunning
