@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>「我的」页改稿预览 · 三方向</title>
+<style>
+  :root {
+    --bg: #F2F4F8;
+    --surface: #FFFFFF;
+    --primary: #01756F;
+    --primary-soft: rgba(1, 117, 111, 0.10);
+    --text: #12141A;
+    --text-2: #5B6472;
+    --text-3: #66707F;
+    --divider: rgba(0, 0, 0, 0.10);
+    --r-card: 14px;
+    --r-cover: 12px;
+    --r-bar: 15px;
+    --r-floating: 20px;
+    --shadow-raised: 0 1px 2px rgba(16,24,40,.06), 0 2px 6px rgba(16,24,40,.07);
+    --shadow-tile: 0 1px 2px rgba(16,24,40,.05);
+    --hairline: rgba(0, 0, 0, 0.07);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #E8EBF0;
+    font-family: "MiSans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--text);
+    padding: 40px 32px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  .lead { color: var(--text-2); font-size: 13px; margin-bottom: 36px; max-width: 720px; line-height: 1.7; }
+  .row { display: flex; gap: 36px; flex-wrap: wrap; align-items: flex-start; }
+
+  .direction { width: 400px; }
+  .direction > .label { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .direction > .label .num {
+    width: 26px; height: 26px; border-radius: 999px; background: var(--primary); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex: none;
+  }
+  .direction > .label .name { font-size: 17px; font-weight: 700; }
+  .direction > .sub { color: var(--text-2); font-size: 12.5px; margin: 2px 0 14px 36px; line-height: 1.6; }
+  .notes { margin: 16px 0 0 4px; padding: 0; list-style: none; }
+  .notes li { font-size: 12.5px; color: var(--text-2); line-height: 1.7; padding-left: 16px; position: relative; }
+  .notes li::before { content: "·"; position: absolute; left: 4px; color: var(--primary); font-weight: 700; }
+  .notes li.bad::before { content: "△"; color: #C42E36; }
+
+  .phone {
+    width: 400px; height: 780px; background: var(--bg);
+    border-radius: 28px; border: 1px solid rgba(0,0,0,.08);
+    box-shadow: 0 12px 40px rgba(16,24,40,.12);
+    overflow: hidden; position: relative;
+    display: flex; flex-direction: column;
+  }
+  .statusbar {
+    height: 34px; display: flex; justify-content: space-between; align-items: center;
+    padding: 0 20px; font-size: 12px; font-weight: 600; color: var(--text); flex: none;
+  }
+  .navbar {
+    height: 44px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; flex: none;
+  }
+  .navbar .title { font-size: 17px; font-weight: 700; }
+  .navbar .gear { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; }
+  .navbar .gear svg { width: 20px; height: 20px; stroke: var(--text-2); }
+  .scroll { flex: 1; overflow: hidden; padding: 0 14px; }
+  .dock {
+    flex: none; margin: 8px 10px 10px; height: 54px; background: var(--surface);
+    border-radius: var(--r-bar); box-shadow: var(--shadow-raised);
+    display: flex; align-items: center; justify-content: space-around;
+    position: relative;
+  }
+  .dock .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--text-3); }
+  .dock .tab svg { width: 22px; height: 22px; stroke: var(--text-3); }
+  .dock .tab.on { color: var(--primary); }
+  .dock .tab.on svg { stroke: var(--primary); }
+  .dock .tab.on::after {
+    content: ""; width: 3px; height: 3px; border-radius: 999px; background: var(--primary); position: absolute; bottom: 6px;
+  }
+  .avatar { background: linear-gradient(135deg, #3E4A5A, #14181F); color: #E8DFC8; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; position: relative; overflow: hidden; }
+  .avatar::after { content: "🕯️"; font-size: 55%; opacity: .9; }
+  .chip {
+    display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px;
+    background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 600;
+  }
+  .chev { color: #B4BCC8; font-size: 15px; flex: none; }
+  .cover {
+    border-radius: var(--r-cover); background: linear-gradient(135deg, #D8DEE6, #B9C2CD);
+    flex: none; display: flex; align-items: center; justify-content: center; color: #7A8698;
+  }
+  .cover.g1 { background: linear-gradient(135deg, #1E4E4A, #0A2E2B); color: #9FD8CF; }
+  .cover.g2 { background: linear-gradient(135deg, #4A3E1E, #2E2410); color: #E3D9A9; }
+  .cover.g3 { background: linear-gradient(135deg, #63282C, #3A1215); color: #F2B8B0; }
+  .cover.fav { background: linear-gradient(135deg, var(--primary), #01514D); color: #fff; }
+
+  /* ════ 方案 1 · 档案头 + 分组列表 ════ */
+  .d1 .hero { display: flex; align-items: center; gap: 14px; padding: 10px 6px 14px; }
+  .d1 .hero .avatar { width: 62px; height: 62px; border-radius: 999px; font-size: 22px; box-shadow: var(--shadow-tile); }
+  .d1 .hero .who { flex: 1; min-width: 0; }
+  .d1 .hero .who .name { font-size: 22px; font-weight: 800; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; }
+  .d1 .hero .who .meta { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
+  .d1 .stats { display: flex; padding: 14px 0; margin: 0 6px; border-top: 1px solid var(--hairline); }
+  .d1 .stats .st { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .d1 .stats .st + .st { border-left: 1px solid var(--hairline); }
+  .d1 .stats .st b { font-size: 20px; font-weight: 800; letter-spacing: .3px; }
+  .d1 .stats .st span { font-size: 11.5px; color: var(--text-3); }
+  .d1 .group {
+    background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-tile);
+    overflow: hidden; margin-bottom: 18px;
+  }
+  .d1 .group .row-item { display: flex; align-items: center; gap: 12px; padding: 13px 14px; position: relative; }
+  .d1 .group .row-item + .row-item::before {
+    content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 1px; background: var(--hairline);
+  }
+  .d1 .group .icon-box {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft);
+    display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--primary); flex: none;
+  }
+  .d1 .group .row-item .t { flex: 1; min-width: 0; }
+  .d1 .group .row-item .t b { font-size: 15px; font-weight: 600; display: block; }
+  .d1 .group .row-item .t span { font-size: 12px; color: var(--text-3); }
+  .d1 .sec-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 10px; }
+  .d1 .sec-head b { font-size: 16px; font-weight: 700; }
+  .d1 .sec-head .refresh { color: var(--text-3); font-size: 13px; }
+  .d1 .pl-row { display: flex; align-items: center; gap: 12px; padding: 9px 6px; }
+  .d1 .pl-row .cover { width: 46px; height: 46px; font-size: 15px; }
+  .d1 .pl-row .meta { flex: 1; min-width: 0; }
+  .d1 .pl-row .meta b { font-size: 14.5px; font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .d1 .pl-row .meta span { font-size: 12px; color: var(--text-3); }
+  .d1 .seg {
+    display: inline-flex; background: rgba(0,0,0,.055); border-radius: 999px; padding: 3px; margin-bottom: 10px;
+  }
+  .d1 .seg span { font-size: 12.5px; padding: 5px 16px; border-radius: 999px; color: var(--text-2); }
+  .d1 .seg span.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: var(--shadow-tile); }
+
+  /* ════ 方案 2 · 主色横幅 ════ */
+  .d2 .band {
+    margin: 0 0 14px; border-radius: var(--r-floating); padding: 18px 16px 4px;
+    background: linear-gradient(160deg, rgba(1,117,111,.16), rgba(1,117,111,.04) 78%);
+    box-shadow: var(--shadow-tile); position: relative; overflow: hidden;
+  }
+  .d2 .band::after {
+    content: ""; position: absolute; right: -46px; top: -58px; width: 170px; height: 170px; border-radius: 999px;
+    background: radial-gradient(closest-side, rgba(1,117,111,.14), rgba(1,117,111,0));
+  }
+  .d2 .band .top { display: flex; align-items: center; gap: 14px; position: relative; }
+  .d2 .band .avatar { width: 58px; height: 58px; border-radius: 999px; font-size: 20px; box-shadow: 0 2px 8px rgba(1,117,111,.25); }
+  .d2 .band .who { flex: 1; }
+  .d2 .band .who .name { font-size: 21px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .d2 .band .who .meta { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
+  .d2 .band .edit { color: var(--primary); font-size: 12.5px; font-weight: 600; }
+  .d2 .band .stats { display: flex; padding: 14px 6px 12px; position: relative; }
+  .d2 .band .stats .st { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .d2 .band .stats .st + .st { border-left: 1px solid rgba(1,117,111,.18); }
+  .d2 .band .stats .st b { font-size: 20px; font-weight: 800; color: var(--primary); }
+  .d2 .band .stats .st span { font-size: 11.5px; color: var(--text-2); }
+  .d2 .card { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-tile); margin-bottom: 14px; }
+  .d2 .entry { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+  .d2 .entry .icon-box {
+    width: 36px; height: 36px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+    font-size: 17px; background: linear-gradient(150deg, rgba(1,117,111,.20), rgba(1,117,111,.06)); color: var(--primary);
+  }
+  .d2 .entry .t { flex: 1; }
+  .d2 .entry .t b { font-size: 15px; font-weight: 600; display: block; }
+  .d2 .entry .t span { font-size: 12px; color: var(--text-3); }
+  .d2 .sec-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 10px; }
+  .d2 .sec-head b { font-size: 16px; font-weight: 700; }
+  .d2 .card .pl-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; position: relative; }
+  .d2 .card .pl-row + .pl-row::before { content: ""; position: absolute; top: 0; left: 72px; right: 0; height: 1px; background: var(--hairline); }
+  .d2 .card .pl-row .cover { width: 46px; height: 46px; font-size: 15px; }
+  .d2 .card .pl-row .meta { flex: 1; min-width: 0; }
+  .d2 .card .pl-row .meta b { font-size: 14.5px; font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .d2 .card .pl-row .meta span { font-size: 12px; color: var(--text-3); }
+
+  /* ════ 方案 3 · 编辑感单栏 ════ */
+  .d3 .scroll { padding: 0 18px; }
+  .d3 .hero { padding: 12px 2px 4px; display: flex; align-items: center; gap: 16px; }
+  .d3 .hero .avatar { width: 68px; height: 68px; border-radius: 999px; font-size: 24px; }
+  .d3 .hero .who .name { font-size: 26px; font-weight: 800; letter-spacing: .3px; }
+  .d3 .hero .who .meta { font-size: 12.5px; color: var(--text-2); margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+  .d3 .statline { display: flex; gap: 26px; padding: 14px 2px 18px; }
+  .d3 .statline .st b { font-size: 19px; font-weight: 800; }
+  .d3 .statline .st span { font-size: 11.5px; color: var(--text-3); margin-left: 5px; }
+  .d3 .rule { height: 1px; background: var(--hairline); margin: 0 2px 4px; }
+  .d3 .eyebrow {
+    font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: var(--text-3);
+    text-transform: uppercase; padding: 16px 2px 8px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .d3 .quick { display: flex; gap: 10px; padding-bottom: 6px; }
+  .d3 .quick .q {
+    flex: 1; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-tile);
+    padding: 12px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    font-size: 11.5px; color: var(--text-2); font-weight: 500;
+  }
+  .d3 .quick .q .qi {
+    width: 34px; height: 34px; border-radius: 11px; background: var(--primary-soft);
+    display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--primary);
+  }
+  .d3 .list .li { display: flex; align-items: center; gap: 13px; padding: 11px 2px; }
+  .d3 .list .li .cover { width: 48px; height: 48px; font-size: 15px; }
+  .d3 .list .li .meta { flex: 1; min-width: 0; }
+  .d3 .list .li .meta b { font-size: 15px; font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .d3 .list .li .meta span { font-size: 12px; color: var(--text-3); }
+  .d3 .list .li .count { font-size: 12px; color: var(--text-3); }
+</style>
+</head>
+<body>
+  <h1>「我的」页改稿预览 · 三个方向</h1>
+  <p class="lead">
+    诊断：现版是三块等重白卡叠在灰底上——身份卡、云盘卡、歌单卡视觉权重完全一样，页面没有焦点；
+    每张卡内容都偏稀，卡片边框反而显得琐碎。三个方向都沿用现行 token（主色 #01756F / 卡 14 / 封面 12 / 悬浮 20），
+    差异在<b>信息组织方式</b>。数据用你截图里的真实状态（983 红心 / 3 歌单）。
+  </p>
+  <div class="row">
+
+    <!-- ═══════════ 方案 1 ═══════════ -->
+    <div class="direction d1">
+      <div class="label"><span class="num">1</span><span class="name">档案头 + 分组列表</span></div>
+      <p class="sub">身份不再装进卡里：大头像 + 大字名字直接落在页面上，统计行用发丝线分区；零散入口收进一张分组列表（音乐云盘 / 播放历史 / 设置快捷），歌单区独立成节。容器最少、层级最清楚。</p>
+      <div class="phone">
+        <div class="statusbar"><span>10:39</span><span>▲ ▲ ▲</span></div>
+        <div class="navbar">
+          <span></span><span class="title">我的</span>
+          <span class="gear"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+        </div>
+        <div class="scroll">
+          <div class="hero">
+            <div class="avatar">Z</div>
+            <div class="who">
+              <div class="name">ZHF <span class="chip">概念会员</span></div>
+              <div class="meta">酷狗账号 · 点按查看个人中心</div>
+            </div>
+            <span class="chev">›</span>
+          </div>
+          <div class="stats">
+            <div class="st"><b>983</b><span>我喜欢</span></div>
+            <div class="st"><b>0</b><span>最近播放</span></div>
+            <div class="st"><b>3</b><span>歌单</span></div>
+          </div>
+          <div class="group">
+            <div class="row-item"><div class="icon-box">☁️</div><div class="t"><b>音乐云盘</b><span>云端私有文件库</span></div><span class="chev">›</span></div>
+            <div class="row-item"><div class="icon-box">🕘</div><div class="t"><b>播放历史</b><span>最近听过的 128 首</span></div><span class="chev">›</span></div>
+            <div class="row-item"><div class="icon-box">⚙️</div><div class="t"><b>设置</b><span>外观 · 音源 · 缓存</span></div><span class="chev">›</span></div>
+          </div>
+          <div class="sec-head"><b>我的歌单</b><span class="refresh">↻</span></div>
+          <div class="seg"><span class="on">自建 (3)</span><span>收藏 (0)</span></div>
+          <div class="pl-row"><div class="cover fav">🔖</div><div class="meta"><b>默认收藏</b><span>0 首 · ZHF</span></div><span class="chev">›</span></div>
+          <div class="pl-row"><div class="cover g1">♪</div><div class="meta"><b>深夜通勤</b><span>32 首 · 更新于昨天</span></div><span class="chev">›</span></div>
+          <div class="pl-row"><div class="cover g2">♪</div><div class="meta"><b>咖啡馆爵士</b><span>18 首 · 上周</span></div><span class="chev">›</span></div>
+          <div class="pl-row"><div class="cover g3">♪</div><div class="meta"><b>跑步节奏</b><span>24 首 · 上月</span></div><span class="chev">›</span></div>
+        </div>
+        <div class="dock">
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 4"/></svg>发现</div>
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>我的</div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>层级：身份 → 统计 → 入口 → 歌单，自上而下权重递减，页面只有一个视觉焦点</li>
+        <li>入口组按第 4 期规划补齐真实入口（云盘 / 播放历史 / 设置），一张卡消灭碎卡</li>
+        <li>零新增 token，纯重组；迁移成本最低</li>
+        <li class="bad">歌单区仍是"页内模块"，与入口组的视觉语言略同，滚动中扫视要靠节标题区分</li>
+      </ul>
+    </div>
+
+    <!-- ═══════════ 方案 2 ═══════════ -->
+    <div class="direction d2">
+      <div class="label"><span class="num">2</span><span class="name">主色横幅 + 玻璃浮层</span></div>
+      <p class="sub">身份+统计合成一张主色渐变横幅（对齐第 4 期「入口卡整卡低强度渐变」语言，取色 16%→4%），作为整页唯一焦点色块；主色数字直接用 primary，歌单列表并入标准卡。</p>
+      <div class="phone">
+        <div class="statusbar"><span>10:39</span><span>▲ ▲ ▲</span></div>
+        <div class="navbar">
+          <span></span><span class="title">我的</span>
+          <span class="gear"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+        </div>
+        <div class="scroll">
+          <div class="band">
+            <div class="top">
+              <div class="avatar">Z</div>
+              <div class="who">
+                <div class="name">ZHF</div>
+                <div class="meta">概念会员 · 酷狗账号</div>
+              </div>
+              <span class="edit">个人中心 ›</span>
+            </div>
+            <div class="stats">
+              <div class="st"><b>983</b><span>我喜欢</span></div>
+              <div class="st"><b>0</b><span>最近播放</span></div>
+              <div class="st"><b>3</b><span>歌单</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="entry"><div class="icon-box">☁️</div><div class="t"><b>音乐云盘</b><span>云端私有文件库 · 已用 1.2GB</span></div><span class="chev">›</span></div>
+          </div>
+          <div class="sec-head"><b>我的歌单</b><span class="refresh" style="color:var(--text-3)">↻</span></div>
+          <div class="card">
+            <div class="pl-row"><div class="cover fav">🔖</div><div class="meta"><b>默认收藏</b><span>0 首 · ZHF</span></div><span class="chev">›</span></div>
+            <div class="pl-row"><div class="cover g1">♪</div><div class="meta"><b>深夜通勤</b><span>32 首</span></div><span class="chev">›</span></div>
+            <div class="pl-row"><div class="cover g2">♪</div><div class="meta"><b>咖啡馆爵士</b><span>18 首</span></div><span class="chev">›</span></div>
+            <div class="pl-row"><div class="cover g3">♪</div><div class="meta"><b>跑步节奏</b><span>24 首</span></div><span class="chev">›</span></div>
+          </div>
+        </div>
+        <div class="dock">
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 4"/></svg>发现</div>
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>我的</div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>主色终于"在场"：整页唯一的色块落在身份横幅上，与发现页封面取色的语言同源</li>
+        <li>自建/收藏切换收进卡片头（或保留下拉段控），歌单成为标准列表卡，与歌单详情页头部卡片化呼应</li>
+        <li>会员/账号元信息并入横幅，头像有主色投影，辨识度高</li>
+        <li class="bad">横幅 + 卡片 + 卡片仍三层容器；如果嫌"绿太多"可把数字保留 primary、底退回纯白</li>
+      </ul>
+    </div>
+
+    <!-- ═══════════ 方案 3 ═══════════ -->
+    <div class="direction d3">
+      <div class="label"><span class="num">3</span><span class="name">编辑感单栏（无卡化）</span></div>
+      <p class="sub">整页几乎不用卡片：大字名字直接排页面，统计是一行内联数字；快捷入口变成一排小方块，歌单是纯列表行 + 封面，节与节之间用 eyebrow 小标签（「快捷入口 / 我的歌单」）+ 发丝线分区。最轻、最 editorial。</p>
+      <div class="phone">
+        <div class="statusbar"><span>10:39</span><span>▲ ▲ ▲</span></div>
+        <div class="navbar">
+          <span></span><span class="title">我的</span>
+          <span class="gear"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+        </div>
+        <div class="scroll">
+          <div class="hero">
+            <div class="avatar">Z</div>
+            <div class="who">
+              <div class="name">ZHF</div>
+              <div class="meta"><span class="chip">概念会员</span> 酷狗账号</div>
+            </div>
+          </div>
+          <div class="statline">
+            <div class="st"><b>983</b><span>我喜欢</span></div>
+            <div class="st"><b>0</b><span>最近播放</span></div>
+            <div class="st"><b>3</b><span>歌单</span></div>
+          </div>
+          <div class="rule"></div>
+          <div class="eyebrow">快捷入口 <span style="letter-spacing:0;font-weight:500">›</span></div>
+          <div class="quick">
+            <div class="q"><div class="qi">♥</div>我喜欢</div>
+            <div class="q"><div class="qi">🕘</div>播放历史</div>
+            <div class="q"><div class="qi">☁️</div>音乐云盘</div>
+            <div class="q"><div class="qi">⚙️</div>设置</div>
+          </div>
+          <div class="eyebrow">我的歌单 <span style="letter-spacing:0;font-weight:500">自建 3 · 收藏 0 ↻</span></div>
+          <div class="list">
+            <div class="li"><div class="cover fav">🔖</div><div class="meta"><b>默认收藏</b><span>ZHF</span></div><span class="count">0 首</span><span class="chev">›</span></div>
+            <div class="li"><div class="cover g1">♪</div><div class="meta"><b>深夜通勤</b><span>昨天更新</span></div><span class="count">32 首</span><span class="chev">›</span></div>
+            <div class="li"><div class="cover g2">♪</div><div class="meta"><b>咖啡馆爵士</b><span>上周</span></div><span class="count">18 首</span><span class="chev">›</span></div>
+            <div class="li"><div class="cover g3">♪</div><div class="meta"><b>跑步节奏</b><span>上月</span></div><span class="count">24 首</span><span class="chev">›</span></div>
+            <div class="li"><div class="cover" style="background:linear-gradient(135deg,#2B3A67,#16213E);color:#A9BCE8">♪</div><div class="meta"><b>雨夜白噪音</b><span>更早</span></div><span class="count">12 首</span><span class="chev">›</span></div>
+          </div>
+        </div>
+        <div class="dock">
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 4"/></svg>发现</div>
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>我的</div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>容器几乎归零，内容即界面；同屏能放下 5+ 张歌单，信息密度最高</li>
+        <li>「自建/收藏」降级为节标签右侧的轻量筛选，不再是一颗显眼胶囊</li>
+        <li>与 MAGI/archive 硬边语汇气质接近，但仍是默认皮肤的圆角 + 柔和阴影</li>
+        <li class="bad">快捷方块与发现页入口卡语言有重叠，需确认不抢戏；大字排版对昵称长度敏感</li>
+      </ul>
+    </div>
+
+  </div>
+</body>
+</html>

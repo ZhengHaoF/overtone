@@ -194,7 +194,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 ),
               ),
             ),
-          // 身份卡常驻：账号身份与乐库统计始终在页首。
+          // 身份横幅常驻：账号身份与乐库统计始终在页首。
+          // 方案2「主色横幅」：默认皮肤合成一张主色渐变横幅（16%→4%，
+          // 对齐入口卡整卡低强度渐变语言），整页唯一焦点色块；
+          // archive 皮肤保持硬边平涂卡片。
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -203,8 +206,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 OvertoneSpacing.lg,
                 OvertoneSpacing.md,
               ),
-              child: GlassSurface(
-                padding: const EdgeInsets.all(OvertoneSpacing.lg),
+              child: _IdentityCard(
+                archive: archive,
                 child: Column(
                   children: [
                     // 紧凑用户入口 → 独立「个人中心」页（对齐 Echo 的 Profile 内容页）。
@@ -249,10 +252,30 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                               ],
                             ),
                           ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: theme.textSecondary,
-                          ),
+                          if (archive)
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: theme.textSecondary,
+                            )
+                          else
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  context.l10n.geRenZhongXin,
+                                  style: theme.caption.copyWith(
+                                    color: theme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: theme.primary,
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -264,25 +287,36 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           child: _Stat(
                             label: context.l10n.woXiHuan,
                             value: '$realLikesCount',
+                            valueColor: archive ? null : theme.primary,
                             onTap: () => context.push('/likes'),
                           ),
                         ),
-                        const _Divider(),
+                        _Divider(
+                          color: archive
+                              ? null
+                              : theme.primary.withValues(alpha: 0.18),
+                        ),
                         Expanded(
                           child: _Stat(
                             label: context.l10n.zuiJinBoFang,
                             value: _historyCount == null
                                 ? '—'
                                 : '$_historyCount',
+                            valueColor: archive ? null : theme.primary,
                             onTap: () => context.push('/history'),
                           ),
                         ),
-                        const _Divider(),
+                        _Divider(
+                          color: archive
+                              ? null
+                              : theme.primary.withValues(alpha: 0.18),
+                        ),
                         Expanded(
                           child: _Stat(
                             label: context.l10n.geDan,
                             value: playlistStatValue,
                             hint: playlistStatHint,
+                            valueColor: archive ? null : theme.primary,
                             onTap: onPlaylistStatTap,
                           ),
                         ),
@@ -331,17 +365,24 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     ),
                     const SizedBox(height: OvertoneSpacing.md),
                   ],
-                  GlassSurface(
+                  Column(
                     key: _playlistsSectionKey,
-                    padding: const EdgeInsets.all(OvertoneSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 节标题移出卡片（方案2）：「我的歌单」+ 刷新在卡外，
+                      // 歌单行进标准卡，与入口卡组同语言。
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          4,
+                          0,
+                          0,
+                          OvertoneSpacing.sm,
+                        ),
+                        child: Row(
                           children: [
                             Text(
                               context.l10n.woDeGeDan,
-                              style: theme.section.copyWith(fontSize: 15),
+                              style: theme.section.copyWith(fontSize: 16),
                             ),
                             const Spacer(),
                             if (account.isLogged)
@@ -371,9 +412,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: OvertoneSpacing.md),
-                        if (!account.isLogged) ...[
-                          _playlistPlaceholder(
+                      ),
+                      if (!account.isLogged) ...[
+                        GlassSurface(
+                          padding: const EdgeInsets.all(OvertoneSpacing.lg),
+                          child: _playlistPlaceholder(
                             theme: theme,
                             message: canReadPlaylists
                                 ? context.l10n
@@ -387,46 +430,55 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                 ? loginRouteFor(accountPlatform)
                                 : null,
                           ),
-                        ] else ...[
-                          Center(
-                            child: SegmentedButton<int>(
-                              segments: [
-                                ButtonSegment<int>(
-                                  value: 0,
-                                  label: Text(
-                                    context.l10n.ziJian(
-                                      library.createdPlaylists.length,
-                                    ),
+                        ),
+                      ] else ...[
+                        Center(
+                          child: SegmentedButton<int>(
+                            segments: [
+                              ButtonSegment<int>(
+                                value: 0,
+                                label: Text(
+                                  context.l10n.ziJian(
+                                    library.createdPlaylists.length,
                                   ),
                                 ),
-                                ButtonSegment<int>(
-                                  value: 1,
-                                  label: Text(
-                                    context.l10n.shouCang_2(
-                                      library.collectedPlaylists.length,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              selected: {_selectedPlaylistTab},
-                              onSelectionChanged: (set) => setState(
-                                () => _selectedPlaylistTab = set.first,
                               ),
+                              ButtonSegment<int>(
+                                value: 1,
+                                label: Text(
+                                  context.l10n.shouCang_2(
+                                    library.collectedPlaylists.length,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            selected: {_selectedPlaylistTab},
+                            onSelectionChanged: (set) => setState(
+                              () => _selectedPlaylistTab = set.first,
                             ),
                           ),
-                          const SizedBox(height: OvertoneSpacing.md),
-                          ..._buildPlaylistList(
-                            _selectedPlaylistTab == 0
-                                ? library.createdPlaylists
-                                : library.collectedPlaylists,
-                            isCreatedTab: _selectedPlaylistTab == 0,
-                            isLoading: library.loading && !library.loaded,
-                            error: library.error,
-                            theme: theme,
+                        ),
+                        const SizedBox(height: OvertoneSpacing.md),
+                        GlassSurface(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: OvertoneSpacing.lg,
+                            vertical: OvertoneSpacing.sm,
                           ),
-                        ],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: _buildPlaylistList(
+                              _selectedPlaylistTab == 0
+                                  ? library.createdPlaylists
+                                  : library.collectedPlaylists,
+                              isCreatedTab: _selectedPlaylistTab == 0,
+                              isLoading: library.loading && !library.loaded,
+                              error: library.error,
+                              theme: theme,
+                            ),
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -526,7 +578,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       ];
     }
 
-    return playlists.map((p) {
+    final rows = playlists.map((p) {
       final sub = context.l10n.shou_6(
         p.trackCount,
         p.creator.isNotEmpty ? ' · ${p.creator}' : '',
@@ -539,7 +591,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         borderRadius: BorderRadius.circular(OvertoneRadius.tile),
         onTap: () => context.push('/playlist/${p.id}$src', extra: p),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           child: Row(
             children: [
               _PlaylistTileCover(playlist: p, size: 48),
@@ -570,10 +622,68 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         ),
       );
     }).toList();
+
+    // 行间发丝分隔（方案2：歌单进标准卡，对齐 TrackTile 行语言）；
+    // 分隔线从封面文字起始处缩进，与行首封面左对齐。
+    return [
+      for (var i = 0; i < rows.length; i++) ...[
+        if (i > 0)
+          Divider(height: 1, thickness: 1, indent: 64, color: theme.divider),
+        rows[i],
+      ],
+    ];
   }
 
   // 原「设置」页签里的快捷项（更多设置 / 定时停止 / 音质 / 主题外观 / 关于）
   // 已整体移除：这些都只在 /settings 里维护一份，避免两处入口同一份设置。
+}
+
+/// 方案2「主色横幅」：默认皮肤把身份+统计合成一张主色渐变横幅
+/// （16%→4%，对齐第 4 期「入口卡整卡低强度渐变」语言），整页唯一焦点
+/// 色块；archive 皮肤保持硬边平涂卡片。
+class _IdentityCard extends StatelessWidget {
+  const _IdentityCard({required this.archive, required this.child});
+
+  final bool archive;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (archive) {
+      return GlassSurface(
+        padding: const EdgeInsets.all(OvertoneSpacing.lg),
+        child: child,
+      );
+    }
+    final theme = OvertoneTheme.of(context);
+    // Material + Ink：让横幅内的点击涟漪有面可落（同 GlassSurface 的做法）。
+    return Material(
+      color: Colors.transparent,
+      elevation: theme.palette.isLight ? 1 : 0,
+      shadowColor: Colors.black.withValues(alpha: 0.12),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(OvertoneRadius.floating),
+        side: BorderSide(color: theme.primary.withValues(alpha: 0.14)),
+      ),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              theme.primary.withValues(alpha: 0.16),
+              theme.primary.withValues(alpha: 0.04),
+            ],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(OvertoneSpacing.lg),
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 class _Stat extends StatelessWidget {
@@ -581,6 +691,7 @@ class _Stat extends StatelessWidget {
     required this.label,
     required this.value,
     this.hint,
+    this.valueColor,
     this.onTap,
   });
 
@@ -589,6 +700,9 @@ class _Stat extends StatelessWidget {
 
   /// Optional secondary line under the value (e.g. why a value is missing).
   final String? hint;
+
+  /// 方案2：主色横幅内统计数字用 primary（archive 皮肤不传，保持原色）。
+  final Color? valueColor;
   final VoidCallback? onTap;
 
   @override
@@ -608,7 +722,10 @@ class _Stat extends StatelessWidget {
             const SizedBox(height: 4),
             Text(label, style: theme.caption),
             const SizedBox(height: 4),
-            Text(value, style: theme.section.copyWith(fontSize: 22)),
+            Text(
+              value,
+              style: theme.section.copyWith(fontSize: 22, color: valueColor),
+            ),
             if (hint != null) ...[
               const SizedBox(height: 3),
               Text(
@@ -626,14 +743,17 @@ class _Stat extends StatelessWidget {
 }
 
 class _Divider extends StatelessWidget {
-  const _Divider();
+  const _Divider({this.color});
+
+  /// 方案2：主色横幅内分隔线用主色低透明度，避免黑灰线压住色块。
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: 1,
       height: 36,
-      color: OvertoneTheme.of(context).divider,
+      color: color ?? OvertoneTheme.of(context).divider,
     );
   }
 }
