@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/netease/netease_client.dart';
 import '../../core/source/capabilities.dart';
+import '../../core/source/music_platform.dart';
 import '../../data/sources/netease/netease_source.dart';
 import '../../data/storage/netease_auth_store.dart';
 import '../profile/netease_account_profile.dart';
+import '../profile/source_library_controller.dart';
 import '../settings/settings_controller.dart';
 import 'package:overtone/l10n/l10n.dart';
 
@@ -198,6 +200,9 @@ class NeteaseLoginController extends Notifier<NeteaseLoginState> {
     );
     // 登录成功：网易云音源需登录才生效，扫码确认后自动并入启用集。
     if (account != null) {
+      // 登录前 sourceLibraryProvider(netease) 可能残留「未登录」失败态，
+      // 失效化让跳回「我的」时重新拉取（与酷狗 / B 站登录同口径）。
+      ref.invalidate(sourceLibraryProvider(MusicPlatform.netease));
       await ref
           .read(settingsControllerProvider.notifier)
           .setNeteaseAccess(true);

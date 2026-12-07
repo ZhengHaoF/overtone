@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/source/music_platform.dart';
 import '../../data/repositories/login_repository.dart';
 import '../../data/storage/device_identity.dart';
 import '../../data/storage/credential_store.dart';
+import '../profile/source_library_controller.dart';
 import '../profile/user_profile_detail.dart';
 import 'auth_token_holder.dart';
 import 'package:overtone/l10n/l10n.dart';
@@ -511,6 +513,11 @@ class AuthController extends Notifier<AuthState> {
       restored: true,
       qrPhase: QrPhase.success,
     );
+    // 登录成功：登录前 sourceLibraryProvider(kugou) 可能已带着「未登录」失败态
+    // （loaded=true + error），跳回「我的」时 ProfilePage 的非 force
+    // loadPlaylists 会被 `!force && loaded` 早退挡住 → 歌单区永远停留在
+    // 「酷狗未登录」，要人工点刷新。与 B 站登录控制器同口径，在成功接缝处失效化。
+    ref.invalidate(sourceLibraryProvider(MusicPlatform.kugou));
     try {
       await _persistUser(user, epoch).timeout(const Duration(seconds: 8));
     } catch (_) {
