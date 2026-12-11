@@ -107,6 +107,10 @@ class LanSessionController extends Notifier<LanSessionState> {
   String _serverName = '泛音';
   bool _autoAccept = true;
 
+  /// 当前车机可渲染的最大声道数（hello/pair_req 的 caps 上报，缺省 2 = 只认立体声，
+  /// 手机端多声道源会先降混）。掉线时重置，避免串到下一台设备。
+  int _peerMaxCh = 2;
+
   @override
   LanSessionState build() {
     // PlayerController 状态变化 → 推送 metadata/cover 给已连接车机
@@ -329,6 +333,7 @@ class LanSessionController extends Notifier<LanSessionState> {
     _pingTimer?.cancel();
     _pongWatch?.cancel();
     _posTimer?.cancel();
+    _peerMaxCh = 2;
     try { await _car?.close(); } catch (_) {}
     _car = null;
     if (state.carConnected || state.carDevice.isNotEmpty) {
@@ -447,7 +452,25 @@ class LanSessionController extends Notifier<LanSessionState> {
       await _onCarGone();
       return;
     }
+    _peerMaxCh = _maxChFromCaps(data['caps']);
     await _becomeReady(data['device'] as String? ?? 'car', ack: true);
+  }
+
+  /// 车机 caps 里的声道能力："ch8" > "ch6" > 缺省 2。未知条目忽略。
+  int _maxChFromCaps(dynamic caps) {
+    int maxCh = 2;
+    if (caps is List) {
+      for (final c in caps) {
+        final s = c.toString();
+        if (s == 'ch8') {
+          maxCh = maxCh < 8 ? 8 : maxCh;
+        } else if (s == 'ch6') {
+          maxCh = maxCh < 6 ? 6 : maxCh;
+        }
+      }
+    }
+    debugPrint('[lan-ctl] peer caps=$caps → maxCh=$maxCh');
+    return maxCh;
   }
 
   /// 车机首次连接请求配对：默认自动接受（热点场景无人值守），
@@ -477,6 +500,7 @@ class LanSessionController extends Notifier<LanSessionState> {
       'audioPort': _audioPort,
     });
     debugPrint('[lan-ctl] paired with $name ($cid)');
+    _peerMaxCh = _maxChFromCaps(data['caps']);
     await _becomeReady(name, ack: false);
   }
 
@@ -489,6 +513,8 @@ class LanSessionController extends Notifier<LanSessionState> {
 
   /// 认证通过后的统一入口：挂车机渲染端口、开音频通道、起心跳。
   Future<void> _becomeReady(String device, {required bool ack}) async {
+    // 先把协商好的声道能力交给 native：解码推流按它决定直推还是降混（必须在 load 前）
+    await LanChannel.instance.invoke('setPeerMaxChannels', {'ch': _peerMaxCh});
     // 先把 LanPlayerPort 挂进引擎路由（下一次加载切车机渲染）
     globalRouting?.setLan(_lanPort ??= LanPlayerPort());
     await LanChannel.instance.invoke('setSessionActive', true);

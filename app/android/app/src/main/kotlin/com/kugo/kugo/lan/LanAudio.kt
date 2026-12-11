@@ -153,6 +153,13 @@ class LanAudioPlugin private constructor(private val appContext: Context) {
                 LanAudioBus.withService { it.setSessionActive(active) }
                 result.success(true)
             }
+            "setPeerMaxChannels" -> {
+                // WS 握手时按车机 caps 协商出的最大声道数，多声道源超出时手机端先降混
+                val map = call.arguments as? Map<*, *>
+                val ch = (map?.get("ch") as? Number)?.toInt() ?: 2
+                LanAudioBus.withService { it.setPeerMaxCh(ch) }
+                result.success(true)
+            }
             "load" -> {
                 val map = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                 val source = map["source"] as? String ?: ""
@@ -267,6 +274,13 @@ class LanAudioService : Service() {
     private var outSr = 48000
     private var outCh = 2
     private var outFloat = false
+    /** audio/raw 直通：输出编码=输入轨编码，输出格式里的 KEY_PCM_ENCODING 会谎报请求值。 */
+    private var rawPassthrough = false
+    private var rawPassthroughFloat = false
+    /** 实际写进 specs/发出去的声道数：min(解码输出, 车机能力)，超出时降混。 */
+    private var sendCh = 2
+    /** 车机可渲染最大声道数（WS 握手时 Dart 按 caps 协商下发），缺省 2 只认立体声。 */
+    @Volatile private var peerMaxCh = 2
     @Volatile private var pendingSeekMs = -1L
 
     // 测试音源
@@ -407,6 +421,12 @@ class LanAudioService : Service() {
         }
     }
 
+    /** 车机可渲染最大声道数（WS 握手时 Dart 按 caps 协商下发），多声道源超出时先降混。 */
+    fun setPeerMaxCh(ch: Int) {
+        peerMaxCh = ch.coerceIn(1, 8)
+        Log.i(LanAudioBus.TAG, "[lan-audio] peer maxCh=$peerMaxCh")
+    }
+
     private fun acquireSessionWakeLock() {
         if (sessionWakeLock?.isHeld == true) return
         try {
@@ -544,8 +564,13 @@ class LanAudioService : Service() {
             ex.selectTrack(trackIdx)
             val mime = fmt.getString(MediaFormat.KEY_MIME)!!
             val cd = MediaCodec.createDecoderByType(mime)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                // 请求 float 输出以无损承载 24bit 源；解码器不支持时会回落 int16。
+            rawPassthrough = mime == "audio/raw"
+            rawPassthroughFloat = rawPassthrough &&
+                fmt.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT) ==
+                AudioFormat.ENCODING_PCM_FLOAT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !rawPassthrough) {
+                // 请求 float 输出以无损承接 24bit 源；解码器不支持时会回落 int16。
+                // audio/raw 不请求：OMX raw decoder 是纯透传，请求 float 只会让输出格式谎报。
                 fmt.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
             }
             cd.configure(fmt, null, null, 0)
@@ -721,12 +746,16 @@ class LanAudioService : Service() {
                         val of = cd.outputFormat
                         outSr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         outCh = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                        outFloat = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        outFloat = if (rawPassthrough) rawPassthroughFloat else
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
                             of.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT) ==
                             AudioFormat.ENCODING_PCM_FLOAT
+                        sendCh = if (outCh > peerMaxCh) 2 else outCh
                         sawFormat = true
-                        sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, outCh))
-                        Log.i(LanAudioBus.TAG, "[lan-audio] format sr=$outSr ch=$outCh float=$outFloat")
+                        sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, sendCh))
+                        Log.i(LanAudioBus.TAG,
+                            if (sendCh == outCh) "[lan-audio] format sr=$outSr ch=$outCh float=$outFloat"
+                            else "[lan-audio] format sr=$outSr ch=$outCh → downmix→$sendCh (peer max $peerMaxCh) float=$outFloat")
                     }
                     outIdx >= 0 -> {
                         if (!cancel.get() && info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) == 0) {
@@ -737,9 +766,16 @@ class LanAudioService : Service() {
                                 val of = cd.outputFormat
                                 outSr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                                 outCh = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                                sendCh = if (outCh > peerMaxCh) 2 else outCh
+                                outFloat = if (rawPassthrough) rawPassthroughFloat else
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                                    of.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT) ==
+                                    AudioFormat.ENCODING_PCM_FLOAT
                                 sawFormat = true
-                                sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, outCh))
-                                Log.i(LanAudioBus.TAG, "[lan-audio] format(fallback) sr=$outSr ch=$outCh float=$outFloat")
+                                sendFrame(TYPE_FORMAT, positionMs.get(), ByteArray(0), specs(outSr, outFloat, sendCh))
+                                Log.i(LanAudioBus.TAG,
+                                    if (sendCh == outCh) "[lan-audio] format(fallback) sr=$outSr ch=$outCh float=$outFloat"
+                                    else "[lan-audio] format(fallback) sr=$outSr ch=$outCh → downmix→$sendCh (peer max $peerMaxCh) float=$outFloat")
                             }
                             if (basePtsUs < 0) {
                                 basePtsUs = info.presentationTimeUs
@@ -752,7 +788,9 @@ class LanAudioService : Service() {
                             if (!cancel.get() && isPlaying.get()) {
                                 val frame = ByteArray(info.size)
                                 ob.get(frame)
-                                sendFrame(TYPE_AUDIO, info.presentationTimeUs / 1000, frame)
+                                // 车机声道能力不足时先降混再推（样本数守恒，pts 不变）
+                                val payload = if (sendCh != outCh) downmixToStereo(frame, frame.size, outCh, outFloat) else frame
+                                sendFrame(TYPE_AUDIO, info.presentationTimeUs / 1000, payload)
                                 positionMs.set(info.presentationTimeUs / 1000)
                                 if (System.nanoTime() - lastNotify > 500_000_000) {
                                     lastNotify = System.nanoTime()
@@ -807,7 +845,9 @@ class LanAudioService : Service() {
             try {
                 o.writeShort(0xCA50)
                 o.writeByte(type)
-                o.writeShort(if (specsOverride >= 0) specsOverride else specs(outSr, outFloat, outCh))
+                // 解码输出声道数与实际发送声道数（降混后）分高：FORMAT/AUDIO 的 specs
+                // 必须写发送值，否则车机会按错声道数建轨/解析交错数据
+                o.writeShort(if (specsOverride >= 0) specsOverride else specs(outSr, outFloat, sendCh))
                 o.writeInt(ts.toInt())
                 o.writeInt(payload.size)
                 o.write(payload)
@@ -821,5 +861,64 @@ class LanAudioService : Service() {
                 return false
             }
         }
+    }
+
+    /**
+     * 交错多声道 PCM → 立体声（ITU-R BS.775 权重，LFE 丢弃）。
+     * 解码器输出顺序（WAVE/FFmpeg 约定，与 Android AudioFormat.CHANNEL_OUT_5POINT1/7POINT1
+     * 的定义一致）：5.1 = FL FR FC LFE BL BR；7.1 = FL FR FC LFE BL BR SL SR。
+     * 返回降混后的新数组（长度 = frames×2×bytesPer）；inCh 不足 3 时原样返回不拷贝。
+     */
+    fun downmixToStereo(src: ByteArray, size: Int, inCh: Int, float: Boolean): ByteArray {
+        if (inCh <= 2 || size <= 0) return src
+        val bytesPer = if (float) 4 else 2
+        val frames = size / (inCh * bytesPer)
+        if (frames <= 0) return src
+        val dst = ByteArray(frames * 2 * bytesPer)
+        var si = 0
+        if (float) {
+            val fb = java.nio.ByteBuffer.wrap(src).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+            val db = java.nio.ByteBuffer.wrap(dst).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until frames) {
+                val base = si / 4
+                val fl = fb.get(base)
+                val fr = fb.get(base + 1)
+                val fc = if (inCh >= 6) fb.get(base + 2) else 0f
+                // 5.1: BL=idx4 BR=idx5；7.1: 再加 SL=idx6 SR=idx7（LFE=idx3 丢弃）
+                val bl = fb.get(base + 4)
+                val br = fb.get(base + 5)
+                val sl = if (inCh >= 8) fb.get(base + 6) else 0f
+                val sr = if (inCh >= 8) fb.get(base + 7) else 0f
+                val k = 0.707f
+                var l = fl + k * fc + k * bl + k * sl
+                var r = fr + k * fc + k * br + k * sr
+                if (l > 1f) l = 1f else if (l < -1f) l = -1f
+                if (r > 1f) r = 1f else if (r < -1f) r = -1f
+                db.putFloat(l); db.putFloat(r)
+                si += inCh * 4
+            }
+        } else {
+            val sb = java.nio.ByteBuffer.wrap(src).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            val db = java.nio.ByteBuffer.wrap(dst).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            for (i in 0 until frames) {
+                val base = si / 2
+                val fl = sb.get(base)
+                val fr = sb.get(base + 1)
+                val fc = if (inCh >= 6) sb.get(base + 2) else 0
+                val bl = sb.get(base + 4)
+                val br = sb.get(base + 5)
+                val sl = if (inCh >= 8) sb.get(base + 6) else 0
+                val sr = if (inCh >= 8) sb.get(base + 7) else 0
+                val k = 0.707f
+                // int32 累加再 clamp 回 int16
+                var l = fl + (k * fc).toInt() + (k * bl).toInt() + (k * sl).toInt()
+                var r = fr + (k * fc).toInt() + (k * br).toInt() + (k * sr).toInt()
+                if (l > 32767) l = 32767 else if (l < -32768) l = -32768
+                if (r > 32767) r = 32767 else if (r < -32768) r = -32768
+                db.put(l.toShort()); db.put(r.toShort())
+                si += inCh * 2
+            }
+        }
+        return dst
     }
 }
