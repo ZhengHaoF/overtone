@@ -411,9 +411,16 @@ class PlayerController extends Notifier<PlayerState> {
         _syncBridge();
       } else if (!playing && state.display == PlayerDisplayState.playing) {
         // Engine stopped while we still want audio (e.g. completed handled elsewhere).
-        state = state.copyWith(display: PlayerDisplayState.paused);
-        _wantPlaying = false;
-        _syncBridge();
+        // stopPlayback 已把 _sourceReady 清掉、display 抬回 playing（swipe 后
+        // 用户立刻点播放）时，这里收到的是 stop 期间 pause() 的迟到投递——
+        // 属于上一轮 stop，不是本轮的真实暂停。真暂停/播完发生在
+        // _sourceReady=true 期间；stale 的 pause 只能丢，否则 swipe 后的
+        // 恢复会被压回 idle（通知栏/车机永远点不活）。
+        if (_sourceReady) {
+          state = state.copyWith(display: PlayerDisplayState.paused);
+          _wantPlaying = false;
+          _syncBridge();
+        }
       }
     });
     _completeSub = _engine.completionStream.listen((reason) {
@@ -1000,13 +1007,24 @@ class PlayerController extends Notifier<PlayerState> {
         final startPlaying = _wantPlaying && resume == null;
         // 倍速随加载传入：引擎在起播前应用（media_kit open 重置 rate 且
         // playUrl 内部起播，返回后再设会听到一瞬 1.0x）。
-        await _engine.playUrl(
+        final engineAtIssue = _engine;
+        await engineAtIssue.playUrl(
           url,
           headers: headers,
           play: startPlaying,
           speed: state.speed,
         );
-        if (!_isCurrentLoad(seq)) return false;
+        if (!_isCurrentLoad(seq)) {
+          // 被 stop/新请求顶掉。open(play:true) 完成竞速会把引擎带成 playing
+          //（media_kit 的 open 完成时无视期间发出的 pause），停止键就压不住它。
+          // 只有引擎实例仍是本 load 发起时那份才纠偏 pause：串行尾部保证
+          // 新的同引擎请求此刻还没进场，pause 不会打它；而 LAN 切换渲染端会
+          // 换掉引擎对象（19a5b87），那个新引擎属于新渲染端，绝不能动。
+          if (identical(_engine, engineAtIssue)) {
+            unawaited(engineAtIssue.pause());
+          }
+          return false;
+        }
         if (resume != null) {
           await _applyResumeSeek(state.current!, seq);
           if (!_isCurrentLoad(seq)) return false;
@@ -1021,10 +1039,10 @@ class PlayerController extends Notifier<PlayerState> {
         if (!_isCurrentLoad(seq)) return false;
         rethrow;
       } finally {
-        // 被更新的请求顶掉时不要在这里 pause：engine 是共享的，新请求（比如
-        // 用户此刻按下的播放/换歌）已经把引擎指向了它自己的那份 load。这里再
-        // pause 会把它刚起的播打停——车机表现为停在 0 秒不动、手机本地却还在
-        // 出声（老的本地引擎没被接管）。旧请求只需要放弃自己的后续动作。
+        // 被顶掉时的引擎处置见上方 stale 分支：仅当引擎实例未被换掉时补一次
+        // pause（压住 open(play:true) 完成竞速）；引擎已被换（LAN 切渲染端 /
+        // 新请求接管新引擎）时旧请求只放弃自己的后续动作，不碰新引擎——
+        // 否则车机表现为停在 0 秒不动、手机本地却还在出声。
       }
     }
 
