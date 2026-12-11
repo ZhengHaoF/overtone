@@ -73,6 +73,11 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
   /// 手动介入后停留多久自动恢复跟随。
   static const _resumeDelay = Duration(seconds: 4);
 
+  /// 迷你歌词是内容渲染：基准字号随用户「歌词字号」设置缩放（0.85–1.25），
+  /// 不属于 UI 镶字的五档阶梯（design_tokens_policy 只盯 UI 文本，非乘 scale 的固定值）。
+  static const _miniLyricActiveBase = 14.0;
+  static const _miniLyricIdleBase = 13.0;
+
   /// Cache for [activeIndex] so the per-row lookups inside `itemBuilder` do not
   /// repeat the search. Keyed on the line list identity plus the position, which
   /// is exactly the pair the result depends on.
@@ -591,9 +596,9 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
     // 避免用户把字号调大后在窄条里被 ClipRect 裁掉。
     final scale = settings.lyricFontScale.clamp(0.85, 1.25);
     final activeStyle = _lineStyle(theme, true)
-        .copyWith(fontSize: 14 * scale, height: 1.25);
+        .copyWith(fontSize: _miniLyricActiveBase * scale, height: 1.25);
     final idleStyle = _lineStyle(theme, false)
-        .copyWith(fontSize: 13 * scale, height: 1.25);
+        .copyWith(fontSize: _miniLyricIdleBase * scale, height: 1.25);
     return ClipRect(
       child: Column(
         mainAxisSize: MainAxisSize.min,

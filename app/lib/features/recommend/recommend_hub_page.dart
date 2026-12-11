@@ -974,7 +974,7 @@ class _StylePanelState extends State<_StylePanel> {
                     if (canToggle)
                       InkWell(
                         key: const ValueKey('style-tag-toggle'),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(OvertoneRadius.tag),
                         onTap: () =>
                             setState(() => _tagsExpanded = !_tagsExpanded),
                         child: Padding(

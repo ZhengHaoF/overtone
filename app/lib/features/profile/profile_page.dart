@@ -382,7 +382,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           children: [
                             Text(
                               context.l10n.woDeGeDan,
-                              style: theme.section.copyWith(fontSize: 16),
+                              style: theme.section,
                             ),
                             const Spacer(),
                             if (account.isLogged)
