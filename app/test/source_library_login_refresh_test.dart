@@ -9,7 +9,6 @@ import 'package:overtone/core/source/music_platform.dart';
 import 'package:overtone/core/source/music_source.dart';
 import 'package:overtone/core/source/registry.dart';
 import 'package:overtone/data/repositories/login_repository.dart';
-import 'package:overtone/data/sources/netease/netease_source.dart';
 import 'package:overtone/data/storage/device_identity.dart';
 import 'package:overtone/features/auth/auth_controller.dart';
 import 'package:overtone/features/auth/auth_token_holder.dart';
@@ -129,9 +128,11 @@ const _seededPage = UserPlaylistsPage(
   ],
 );
 
-/// 等 [test] 成立，最多 2s（同 netease_login_test 的做法）。
+/// 等 [test] 成立，最多 10s（同 netease_login_test 的做法）。
+/// 全量并发跑时 isolate 抢核，20ms 轮询会被拉长；条件成立即提前退出，
+/// 健康路径毫秒级返回，只是把负载下的容错上限放宽。
 Future<void> _waitFor(bool Function() test) async {
-  for (var i = 0; i < 100 && !test(); i++) {
+  for (var i = 0; i < 500 && !test(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
 }

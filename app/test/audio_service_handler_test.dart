@@ -288,8 +288,16 @@ void main() {
         reason: 'metadata must survive a notification swipe');
 
     // The session has to come back for the next track.
+    // 19a5b87 起 stop 会清 _sourceReady，swipe 后的 play 走异步重载
+    //（togglePlay → unawaited(_reloadCurrent)），恢复要等 resolve+load 完成。
+    // 轮询等会话真正恢复再断言，避免同步读抢在 reload 之前。
     await handler.play();
-    final resumed = handler.playbackState.value;
+    var resumed = handler.playbackState.value;
+    for (var i = 0; i < 100 && !(resumed.playing &&
+        resumed.processingState == AudioProcessingState.ready); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      resumed = handler.playbackState.value;
+    }
     expect(resumed.processingState, AudioProcessingState.ready);
     expect(resumed.playing, isTrue);
     expect(resumed.androidCompactActionIndices, [0, 1, 2],

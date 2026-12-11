@@ -259,6 +259,11 @@ void main() {
 
   test(
     'a real private D-Bus bus transports commands and distinguishes watcher from host',
+    // dbus 包的 Unix 域套接字在 Windows 上不可用（AF_UNIX 连接挂起 → 2s 超时）。
+    // 私有总线的真实传输在 CI（ubuntu）上照常验证，这里只在 Windows 跳过。
+    skip: Platform.isWindows
+        ? 'dbus AF_UNIX unavailable on Windows; validated on Linux CI'
+        : null,
     () async {
       final directory = await Directory.systemTemp.createTemp('overtone-dbus-test');
       final server = DBusServer();

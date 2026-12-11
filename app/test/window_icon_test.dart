@@ -26,13 +26,17 @@ void main() {
 
       await applyWindowsWindowIcon();
       expect(received?.method, 'setIcon');
+      // window_manager 插件内部拼绝对路径时分隔符不统一（'data/flutter_assets' 字面量），
+      // 断言比的是同一个文件，两侧先 normalize 再比，避免 Windows 下 \ / 之差假红。
       expect(
-        (received?.arguments as Map)['iconPath'],
-        p.join(
-          p.dirname(Platform.resolvedExecutable),
-          'data',
-          'flutter_assets',
-          windowsAppIconAsset,
+        p.normalize((received?.arguments as Map)['iconPath'] as String),
+        p.normalize(
+          p.join(
+            p.dirname(Platform.resolvedExecutable),
+            'data',
+            'flutter_assets',
+            windowsAppIconAsset,
+          ),
         ),
       );
     },

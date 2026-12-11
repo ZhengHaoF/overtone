@@ -184,6 +184,9 @@ void main() {
       await tester.runAsync(() async {
         for (var i = 1; i <= 12; i++) {
           engine.emitPosition(Duration(milliseconds: i * 500));
+          // 引擎样本经 RoutingAudioPort 中转后落在 FakeAsync 调度里，
+          // 不 pump 冲刷的话看门狗读到的一直是 0（样发出去了、监听收不到）。
+          await tester.pump();
           await Future<void>.delayed(const Duration(milliseconds: 15));
         }
       });

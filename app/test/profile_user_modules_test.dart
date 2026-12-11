@@ -165,15 +165,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 默认页签「歌单」：真实入口仍在。
+      // 歌单直接铺在页内（原「歌单 / 设置」页签已移除）：真实入口仍在。
       expect(find.text('我的歌单'), findsOneWidget);
 
-      // 切到「设置」页签，页尾的「关于」也要渲染到底 —— 证明整页确已布局，
-      // 下面的 findsNothing 不是「没切到」导致的假通过。
-      await tester.tap(find.text('设置'));
-      await tester.pumpAndSettle();
-      expect(find.text('更多设置'), findsOneWidget);
-      expect(find.text('关于'), findsOneWidget);
+      // 设置内容统一进 /settings，页内不再出现这些快捷项（
+      // 高视口下整页一次布局，findsNothing 不是「没滚到」的假通过）。
+      expect(find.text('更多设置'), findsNothing);
+      expect(find.text('关于'), findsNothing);
 
       // 「本地音乐」/「下载管理」是只弹「开发中」的假入口，已明确砍掉。
       // 若将来重做，请删掉下面两条断言并补真实能力测试。

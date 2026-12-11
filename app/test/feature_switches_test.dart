@@ -262,7 +262,7 @@ void main() {
 
     testWidgets('音乐云盘：关掉后侧栏入口消失、云盘页出「已关闭」空态',
         (tester) async {
-      tester.view.physicalSize = const Size(1280, 2600);
+      tester.view.physicalSize = const Size(1280, 3600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();
@@ -306,7 +306,7 @@ void main() {
     });
 
     testWidgets('音乐云盘：子开关开着时入口与页面都正常', (tester) async {
-      tester.view.physicalSize = const Size(1280, 2600);
+      tester.view.physicalSize = const Size(1280, 3600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();
@@ -331,7 +331,7 @@ void main() {
     });
 
     testWidgets('设置页：子开关列全四个功能，父开关关闭时置灰但取值保留',
-        (tester) async {      tester.view.physicalSize = const Size(1280, 2600);
+        (tester) async {      tester.view.physicalSize = const Size(1280, 3600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();

@@ -7,6 +7,7 @@ import 'package:overtone/core/source/music_platform.dart';
 import 'package:overtone/core/source/registry.dart';
 import 'package:overtone/features/player/player_controller.dart';
 import 'package:overtone/features/profile/profile_page.dart';
+import 'package:overtone/features/settings/settings_page.dart';
 import 'package:overtone/shared/widgets/common.dart';
 import 'package:overtone/shared/widgets/mini_player_bar.dart';
 import 'package:overtone/shared/widgets/player_icon_buttons.dart';
@@ -77,7 +78,7 @@ void main() {
     expect(_playPause(tester).playing, isFalse);
   });
 
-  testWidgets('Profile shortcut tiles open their sheets', (tester) async {
+  testWidgets('Settings link tiles open their sheets', (tester) async {
     SharedPreferences.setMockInitialValues({});
     // 版本行读运行时包信息，这里给个与 pubspec 无关的值，证明 UI 没有写死。
     PackageInfo.setMockInitialValues(
@@ -97,16 +98,13 @@ void main() {
     );
     addTearDown(container.dispose);
 
+    // 快捷入口已从「我的」页迁入设置页（10ad10c），直接对 SettingsPage 守护。
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: Scaffold(body: ProfilePage())),
+        child: const MaterialApp(home: Scaffold(body: SettingsPage())),
       ),
     );
-    await tester.pumpAndSettle();
-
-    // 快捷设置从「我的」页搬到「设置」页签里，先切过去。
-    await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
 
     // The link tiles sit below the fold in the default 800x600 test viewport.
@@ -121,8 +119,8 @@ void main() {
 
     // Every link tile that used to be a dead `onTap: () {}` entry must now
     // open a sheet — guards against silently un-wiring them again.
-    await revealTile('音质设置');
-    await tester.tap(find.text('音质设置'));
+    await revealTile('默认音质');
+    await tester.tap(find.text('默认音质'));
     await tester.pumpAndSettle();
     // Sheet lists every档 with the current one ticked.
     expect(find.text('无损'), findsOneWidget);
@@ -142,7 +140,8 @@ void main() {
     await revealTile('关于');
     await tester.tap(find.text('关于'));
     await tester.pumpAndSettle();
-    expect(find.text('9.8.7'), findsOneWidget);
+    // 版本号嵌在副标题长文案里（「{p1} · 学习/研究向…」），用包含匹配。
+    expect(find.textContaining('9.8.7'), findsOneWidget);
   });
 
   testWidgets('Profile stats never show hardcoded numbers', (tester) async {

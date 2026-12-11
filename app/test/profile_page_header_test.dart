@@ -8,8 +8,9 @@ import 'package:overtone/features/profile/profile_page.dart';
 
 import 'fakes/fake_audio_player.dart';
 
-/// 「我的」页页头对齐「探索发现」：顶部居中标题 + 页签栏（歌单 / 设置），
-/// 身份卡常驻（切页签也不丢账号与乐库统计）。
+/// 「我的」页现行结构（10ad10c 起「歌单 / 设置」页签已移除）：
+/// AppBar 居中标题 + 右上角齿轮（唯一设置入口），
+/// 身份卡、统计卡、歌单全排在同一条滚动里，页内不再复制设置项。
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -36,7 +37,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('页头：居中标题「我的」+ 页签栏，默认落在「歌单」', (tester) async {
+  testWidgets('页头：居中标题「我的」+ 右上角齿轮入口，不再有页签栏', (tester) async {
     await pumpProfile(tester);
 
     // 标题在 AppBar 里居中（AppBarTheme.centerTitle），与「探索发现」一致。
@@ -44,33 +45,34 @@ void main() {
       find.descendant(of: find.byType(AppBar), matching: find.text('我的')),
       findsOneWidget,
     );
-    expect(find.byType(TabBar), findsOneWidget);
+    // 齿轮是「设置」的唯一入口（tooltip = 设置）。
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byTooltip('设置'),
+      ),
+      findsOneWidget,
+    );
+    // 回归守护：页签栏已明确移除，不许复活。
+    expect(find.byType(TabBar), findsNothing);
+  });
 
-    // 默认页签「歌单」：歌单卡片可见，设置项还没渲染。
+  testWidgets('歌单直接铺在页内：无需切页签即可见，页内不复制设置项', (tester) async {
+    await pumpProfile(tester);
+
+    // 「我的歌单」节标题直接可见（单层滚动，页签没了）。
     expect(find.text('我的歌单'), findsOneWidget);
+    // 设置内容统一进 /settings，本页不再出现这些快捷项。
+    expect(find.text('更多设置'), findsNothing);
     expect(find.text('关于'), findsNothing);
   });
 
-  testWidgets('切到「设置」页签：出快捷设置，歌单卡片收起', (tester) async {
+  testWidgets('身份卡常驻：统计（最近播放 / 歌单数）直接渲染在页内', (tester) async {
     await pumpProfile(tester);
 
-    await tester.tap(find.text('设置'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('更多设置'), findsOneWidget);
-    expect(find.text('关于'), findsOneWidget);
-    expect(find.text('我的歌单'), findsNothing);
-  });
-
-  testWidgets('身份卡常驻：切到「设置」页签后账号与统计仍在', (tester) async {
-    await pumpProfile(tester);
-
-    await tester.tap(find.text('设置'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('我喜欢'), findsOneWidget);
+    // 统计卡不再依赖页签切换，进来就能看到。
     expect(find.text('最近播放'), findsOneWidget);
-    // 统计标签「歌单」+ 页签「歌单」各一处。
-    expect(find.text('歌单'), findsNWidgets(2));
+    // 「歌单」统计 label 是AppBar 之外的 _Stat（与「我的歌单」节标题同名不同位）。
+    expect(find.text('歌单'), findsWidgets);
   });
 }

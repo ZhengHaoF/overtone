@@ -192,10 +192,10 @@ void main() {
     // Section（整源开关）进树；桌面端 SilkyScroll 不是标准 Scrollable，
     // scrollUntilVisible 滚不了，直接拉高视口最稳。
     //
-    // 2700 而不是 2400：外观 Section 增删一条（如「界面缩放」）就会把下面的
-    // 音源开关顶出视口，tap 落在 2400 之外静默 miss，断言才报「点了没反应」。
-    // 留出 300px 余量，section 再长一两项也不至于又把回归测试变成假阴性。
-    tester.view.physicalSize = const Size(1280, 2700);
+    // 3600 而不是 2400：歌词显示/外观等 Section 增删几条就会把下面的
+    // 音源开关顶出视口，tap 落在视口外静默 miss，断言才报「点了没反应」。
+    // 留足余量，section 再长几项也不至于又把回归测试变成假阴性。
+    tester.view.physicalSize = const Size(1280, 3600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
