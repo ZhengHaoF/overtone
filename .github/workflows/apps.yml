@@ -13,12 +13,11 @@ permissions:
 concurrency:
   group: apps-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
-env:
-  # build number 统一抬高 8000：2026-12 曾有一批本地手工包把 versionCode 冲到
-  # 8015/10016（未走 CI），CI 的 run_number（当时 49）永远追不上，导致手机覆盖
-  # 安装报 INSTALL_FAILED_VERSION_DOWNGRADE(-25)。整体 +8000 后 CI 链
-  # （8050、8051…）始终高于那批孤儿号，此后自然递增，勿改回。
-  OVERTONE_BUILD_NUMBER: ${{ github.run_number + 8000 }}
+# BUILD_NUMBER 由 meta 作业计算后经 needs.meta.outputs.build_number 下发。
+# 2026-12 曾有一批本地手工包把手机上的 versionCode 冲到 8015/10016(未走 CI),
+# CI 的 run_number(当时 49)永远追不上,发出去的包装不上(-25 降级)。
+# 自此 CI 链整体 +8000(首发 8050 → arm64 10050)盖过孤儿号,此后自然递增,
+# 勿改回或删掉 BUILD_OFFSET。
 jobs:
   meta:
     if: github.repository == 'ZhengHaoF/overtone' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
@@ -26,8 +25,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      build_number: ${{ steps.build.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
+      - name: Compute release build number (BASE_OFFSET = +8000, see file header)
+        id: build
+        env:
+          BUILD_OFFSET: 8000
+        run: |
+          build=$((GITHUB_RUN_NUMBER + BUILD_OFFSET))
+          printf 'build_number=%s\n' "$build" >> "$GITHUB_OUTPUT"
+          echo "Release build number: $build"
       - name: Read release version from pubspec
         id: version
         run: |
@@ -46,6 +54,7 @@ jobs:
     timeout-minutes: 20
     env:
       OVERTONE_VERSION: ${{ needs.meta.outputs.version }}
+      OVERTONE_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
     defaults:
       run:
         working-directory: app
@@ -76,6 +85,7 @@ jobs:
         working-directory: app
     env:
       OVERTONE_VERSION: ${{ needs.meta.outputs.version }}
+      OVERTONE_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
       ORG_GRADLE_PROJECT_overtoneAllowTestSigning: 'false'
       OVERTONE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
       OVERTONE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS }}
@@ -151,6 +161,7 @@ jobs:
         shell: pwsh
     env:
       OVERTONE_VERSION: ${{ needs.meta.outputs.version }}
+      OVERTONE_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -162,7 +173,8 @@ jobs:
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get --enforce-lockfile
       - name: Build Windows x64 release bundle
-        run: flutter build windows --release --no-pub --build-number "$env:OVERTONE_BUILD_NUMBER"
+        run: |
+          flutter build windows --release --no-pub --build-number "$env:OVERTONE_BUILD_NUMBER"
       - name: Download native media acceptance report
         uses: actions/download-artifact@v4
         with:
@@ -277,6 +289,7 @@ jobs:
     timeout-minutes: 15
     env:
       OVERTONE_VERSION: ${{ needs.meta.outputs.version }}
+      OVERTONE_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
     permissions:
       contents: write
     steps:
