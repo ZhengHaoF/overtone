@@ -14,7 +14,11 @@ concurrency:
   group: apps-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 env:
-  OVERTONE_BUILD_NUMBER: ${{ github.run_number }}
+  # build number 统一抬高 8000：2026-12 曾有一批本地手工包把 versionCode 冲到
+  # 8015/10016（未走 CI），CI 的 run_number（当时 49）永远追不上，导致手机覆盖
+  # 安装报 INSTALL_FAILED_VERSION_DOWNGRADE(-25)。整体 +8000 后 CI 链
+  # （8050、8051…）始终高于那批孤儿号，此后自然递增，勿改回。
+  OVERTONE_BUILD_NUMBER: ${{ github.run_number + 8000 }}
 jobs:
   meta:
     if: github.repository == 'ZhengHaoF/overtone' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
