@@ -76,18 +76,21 @@ class OvertonePalette {
     overlay: Color(0x66000000),
   );
 
+  // 暖纸底配色（demo 方案）：底 #F6F4EF / 线 #E8E4DB；图标与强调色用 #66B86E；
+  // 三级文字取 #7E868F 而非 demo 的 #9AA3AB——后者在暖底上对比度不足 3:1。
+  // 注：主色 #66B86E 在暖底上对比度约 2.4:1，不满足策略测试 4.5:1 下限。
   static const light = OvertonePalette(
     brightness: Brightness.light,
-    bg: Color(0xFFF2F4F8),
+    bg: Color(0xFFF6F4EF),
     surface: Color(0xFFFFFFFF),
     surfaceElevated: Color(0xFFFFFFFF),
-    primary: Color(0xFF01756F),
+    primary: Color(0xFF66B86E),
     favorite: Color(0xFFCE2F63),
     danger: Color(0xFFC42E36),
-    textPrimary: Color(0xFF12141A),
-    textSecondary: Color(0xFF5B6472),
-    textTertiary: Color(0xFF66707F),
-    divider: Color(0x1A000000),
+    textPrimary: Color(0xFF171A1C),
+    textSecondary: Color(0xFF5D666D),
+    textTertiary: Color(0xFF7E868F),
+    divider: Color(0xFFE8E4DB),
     overlay: Color(0x22000000),
   );
 }
@@ -97,29 +100,30 @@ abstract final class OvertoneRadius {
   static const chip = 999.0;
 
   /// 按钮 / 输入框。
-  static const button = 10.0;
+  static const button = 8.0;
 
-  /// 搜索框：比按钮圆一档，形成独立的"搜索面"语汇。
-  static const search = 13.0;
+  /// 搜索框：与卡片同档，形成独立的"搜索面"语汇。
+  static const search = 10.0;
 
   /// 卡片面（歌单卡、头部卡、统计卡、我的入口卡组）。
-  static const card = 14.0;
-  static const tile = 10.0;
+  static const card = 10.0;
+  static const tile = 6.0;
 
-  /// 高浮层卡片：全播放器封面等"舞台主角"位（与 shadowFloating 同档语义）。
-  static const floating = 20.0;
+  /// 高浮层卡片：全播放器封面等"舞台主角"位（与 shadowFloating 同档语义），
+  /// 比卡片圆一档，但不再是夸张的大圆角。
+  static const floating = 14.0;
 
-  /// 胶囊条（迷你播放条）：介于 card 与 floating 之间。
-  static const bar = 15.0;
+  /// 胶囊条（迷你播放条）：与 card 同档。
+  static const bar = 10.0;
 
-  /// 角标 / 小标签（画质、地区、状态）。
-  static const tag = 8.0;
+  /// 角标 / 小标签（画质、地区、状态）：信息角标不胶囊化。
+  static const tag = 4.0;
 
-  /// 小容器 / 图标底：再小一档的内嵌面。
-  static const small = 6.0;
+  /// 小容器 / 图标底：与 tag 同档。
+  static const small = 4.0;
 
-  /// 列表封面 / 歌单封面角标。
-  static const cover = 12.0;
+  /// 列表封面 / 歌单封面角标：按封面尺寸比例收敛，不再四分之一圆。
+  static const cover = 8.0;
 }
 
 /// 品牌固定色：会员档位与榜单名次。这些颜色表达「身份 / 名次」，
@@ -177,7 +181,7 @@ abstract final class OvertoneSpacing {
 /// `design_tokens_policy_test` 里的对比度与语义色可区分度要求。
 enum OvertoneAccent {
   /// 默认色：取自应用图标。
-  teal(Color(0xFF01756F), Color(0xFF17A398)),
+  teal(Color(0xFF66B86E), Color(0xFF17A398)),
   coral(Color(0xFFBF4A12), Color(0xFFEC5F2A)),
   indigo(Color(0xFF2448B8), Color(0xFF5183F0)),
   violet(Color(0xFF6D28D9), Color(0xFF9A73F9));

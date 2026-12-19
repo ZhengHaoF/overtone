@@ -751,12 +751,12 @@ class _SearchPill extends StatelessWidget {
           final pill = Material(
             color: magi ? ev.panel : theme.surface,
             borderRadius: BorderRadius.circular(
-              archive ? 0 : OvertoneRadius.button,
+              archive ? 0 : OvertoneRadius.search,
             ),
             child: InkWell(
               onTap: () => context.push('/search'),
               borderRadius: BorderRadius.circular(
-                archive ? 0 : OvertoneRadius.button,
+                archive ? 0 : OvertoneRadius.search,
               ),
               child: Container(
                 height: archive ? 46 : null,

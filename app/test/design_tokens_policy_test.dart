@@ -50,13 +50,13 @@ void main() {
 
   test('圆角 token 保持在新版档位', () {
     expect(OvertoneRadius.chip, 999);
-    expect(OvertoneRadius.card, 14);
-    expect(OvertoneRadius.cover, 12);
-    expect(OvertoneRadius.search, 13);
-    expect(OvertoneRadius.bar, 15);
-    expect(OvertoneRadius.tile, lessThanOrEqualTo(10));
-    expect(OvertoneRadius.button, lessThanOrEqualTo(10));
-    expect(OvertoneRadius.tag, lessThanOrEqualTo(8));
+    expect(OvertoneRadius.card, 10);
+    expect(OvertoneRadius.cover, 8);
+    expect(OvertoneRadius.search, 10);
+    expect(OvertoneRadius.bar, 10);
+    expect(OvertoneRadius.tile, lessThanOrEqualTo(6));
+    expect(OvertoneRadius.button, lessThanOrEqualTo(8));
+    expect(OvertoneRadius.tag, lessThanOrEqualTo(4));
   });
 
   test('danger / favorite / primary 是三个互不相同的语义色', () {
