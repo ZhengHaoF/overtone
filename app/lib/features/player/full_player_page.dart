@@ -1046,6 +1046,11 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
               final v = d.primaryVelocity ?? 0;
               if (v > 240 && context.canPop()) context.pop();
             },
+            // 右滑返回播放页（与封面左滑进歌词对称）；歌词列表竖滚不受影响。
+            onHorizontalDragEnd: (d) {
+              final v = d.primaryVelocity ?? 0;
+              if (v > 200 && context.canPop()) context.pop();
+            },
             child: Column(
               children: [
                 Padding(
@@ -1725,6 +1730,22 @@ class _PlayerCoverSlot extends StatelessWidget {
   }
 }
 
+/// 封面区左滑进整页歌词：手势域只罩封面，底部进度条/控制按钮不在范围内，
+/// 封面单击（大图查看）仍由子级 GestureDetector 的 onTap 处理，两者竞技场互不干扰。
+Widget _lyricsSwipeRegion({
+  required VoidCallback onSwipeToLyrics,
+  required Widget child,
+}) {
+  return GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onHorizontalDragEnd: (d) {
+      final v = d.primaryVelocity ?? 0;
+      if (v < -200) onSwipeToLyrics();
+    },
+    child: child,
+  );
+}
+
 class _CollapsedPlayerBody extends StatefulWidget {
   const _CollapsedPlayerBody({
     super.key,
@@ -1816,33 +1837,36 @@ class _CollapsedPlayerBodyState extends State<_CollapsedPlayerBody> {
 
         return Column(
           children: [
-            // 1) Album cover
-            SizedBox(
-              height: coverH,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(
-                          OvertoneRadius.card + 4,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 28,
-                            offset: const Offset(0, 16),
+            // 1) Album cover（左滑进歌词页，手势域只限封面区）
+            _lyricsSwipeRegion(
+              onSwipeToLyrics: widget.onExpandLyrics,
+              child: SizedBox(
+                height: coverH,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            OvertoneRadius.card + 4,
                           ),
-                        ],
-                      ),
-                      child: _PlayerCoverWithZoom(
-                        tag: OvertoneHeroTags.playerCover(widget.track.id),
-                        seed: widget.track.coverUrl,
-                        size: 0,
-                        radius: OvertoneRadius.card + 4,
-                        useHero: widget.useHero,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 28,
+                              offset: const Offset(0, 16),
+                            ),
+                          ],
+                        ),
+                        child: _PlayerCoverWithZoom(
+                          tag: OvertoneHeroTags.playerCover(widget.track.id),
+                          seed: widget.track.coverUrl,
+                          size: 0,
+                          radius: OvertoneRadius.card + 4,
+                          useHero: widget.useHero,
+                        ),
                       ),
                     ),
                   ),
@@ -2113,8 +2137,13 @@ class _SkinCollapsedPlayerBodyState extends State<_SkinCollapsedPlayerBody> {
     final showError = widget.player.display == PlayerDisplayState.error;
     return Column(
       children: [
-        // 歌词已从播放页移除，封面占满上半区（和标准皮肤同口径）。
-        Expanded(child: _coverPanel()),
+        // 歌词已从播放页移除，封面占满上半区（和标准皮肤同口径）；左滑进歌词页。
+        Expanded(
+          child: _lyricsSwipeRegion(
+            onSwipeToLyrics: widget.onExpandLyrics,
+            child: _coverPanel(),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             OvertoneSpacing.lg,
