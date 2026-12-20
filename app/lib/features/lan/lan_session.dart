@@ -94,6 +94,17 @@ class LanSessionController extends Notifier<LanSessionState> {
   Timer? _pingTimer;
   Timer? _pongWatch;
   Timer? _posTimer;
+  // 位置同步改为事件驱动为主：播放/暂停、seek 跳变时立即推 position；
+  // 20s 低频兜底仅防状态漂移。播放中车机用本地硬件时钟（AudioTrack
+  // timestamp）自驱推进，手机 position 只在暂停/未起播时才用于对齐，
+  // 故无需每秒轮询（心跳由独立 ping/pong 负责，与 position 无关）。
+  static const _posFallbackInterval = Duration(seconds: 20);
+  /// seek 跳变判定阈值：实际位置与「上次位置 + 播放期间墙钟推进」偏差超此值
+  static const _seekJumpThresholdMs = 1500;
+  int _trackedPosMs = 0;
+  DateTime? _trackedPosAt;
+  bool _trackedPlaying = false;
+  bool _posListenerAttached = false;
   DateTime _lastPong = DateTime.now();
   int _seq = 0;
   String? _nonce;
@@ -119,9 +130,34 @@ class LanSessionController extends Notifier<LanSessionState> {
       final trackChanged = prev?.current?.identityKey != next.current?.identityKey ||
           prev?.durationMs != next.durationMs ||
           prev?.lyricsStatus != next.lyricsStatus;
-      if (trackChanged) _pushMetadata();
+      // 切歌 metadata 已含 positionMs+playing，无需再推 position
+      if (trackChanged) {
+        _resetPosTracker();
+        _pushMetadata();
+        return;
+      }
+      // 播放/暂停（及 loading/error 等 display）状态变化立即推 position，
+      // 这是去掉每秒轮询后的主同步点，保证两端 playing 不不一致。
+      final playingChanged = prev?.isPlaying != next.isPlaying ||
+          prev?.display != next.display;
+      if (playingChanged) {
+        _resetPosTracker();
+        _pushPosition();
+      }
     });
-    ref.onDispose(_teardown);
+    // seek 事件：监听 position 跳变，偏离正常推进预期超阈值时推一次 position
+    final posNotifier = ref.read(playerControllerProvider.notifier).position;
+    if (!_posListenerAttached) {
+      posNotifier.addListener(_onPositionChanged);
+      _posListenerAttached = true;
+    }
+    ref.onDispose(() {
+      if (_posListenerAttached) {
+        posNotifier.removeListener(_onPositionChanged);
+        _posListenerAttached = false;
+      }
+      _teardown();
+    });
     // native 侧先发现音频链路断了（无线闪断没有 FIN），同步把手机播放停掉
     LanChannel.instance.addListener(_onNativeEvent);
     return const LanSessionState();
@@ -590,9 +626,44 @@ class LanSessionController extends Notifier<LanSessionState> {
         _onCarGone();
       }
     });
-    _posTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _resetPosTracker();
+    _posTimer = Timer.periodic(_posFallbackInterval, (_) {
       _pushPosition();
     });
+  }
+
+  /// 记录 position 跟踪基线（seek 跳变检测的上次值/墙钟/播放态）。
+  void _resetPosTracker([int? posMs, DateTime? at]) {
+    try {
+      _trackedPosMs =
+          posMs ?? ref.read(playerControllerProvider.notifier).position.value;
+      _trackedPlaying = ref.read(playerControllerProvider).isPlaying;
+    } catch (_) {
+      _trackedPosMs = posMs ?? 0;
+      _trackedPlaying = false;
+    }
+    _trackedPosAt = at ?? DateTime.now();
+  }
+
+  /// position 变化回调：与预期推进（暂停不推进、播放按墙钟推进）偏差
+  /// 超过 [_seekJumpThresholdMs] 判定为 seek/缓冲追赶，立即推 position
+  /// 让车机对齐；正常推进（哪怕是 400ms 步进的更新）不触发。
+  void _onPositionChanged() {
+    final controller = ref.read(playerControllerProvider.notifier);
+    final cur = controller.position.value;
+    final now = DateTime.now();
+    final at = _trackedPosAt;
+    if (at != null && _carConnected) {
+      final elapsed = now.difference(at).inMilliseconds;
+      final expected = _trackedPosMs + (_trackedPlaying ? elapsed : 0);
+      if ((cur - expected).abs() > _seekJumpThresholdMs) {
+        debugPrint('[lan-ctl] position jump $cur (expected $expected), pushing');
+        _resetPosTracker(cur, now);
+        _pushPosition();
+        return;
+      }
+    }
+    _resetPosTracker(cur, now);
   }
 
   void _playerCmdPlay(bool play) {
@@ -713,7 +784,7 @@ class LanSessionController extends Notifier<LanSessionState> {
 
   Future<void> setTestTone(bool on, {double freq = 440}) async {
     state = state.copyWith(testTone: on);
-    _pushPosition(); // 立即让车机知道播放态变化，不等 1s 周期
+    _pushPosition(); // 立即让车机知道播放态变化，不等兜底周期
     try {
       await LanChannel.instance.invoke('testTone', {'on': on, 'freq': freq});
     } catch (e) {
