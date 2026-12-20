@@ -786,11 +786,82 @@ class _PrimaryLine extends StatelessWidget {
   }
 }
 
+/// 扫光重锚的处置结果。
+enum LyricSweepReanchorAction {
+  /// 硬重锚到样本值：切行 / 播放态翻转 / 偏差超阈值（seek / 缓冲追赶）。
+  hardReset,
+
+  /// 样本略领先于外推值时向前对齐到样本值（仍单调不回退）。
+  forwardAlign,
+
+  /// 保持外推不变：样本滞后于外推值时不回拉，避免字边界附近回跳。
+  keepProjection,
+}
+
+/// 活动行扫光的「锚点 + elapsed」纯逻辑（无 Widget / Ticker 依赖，可独立测试）。
+///
+/// 策略（扫光单调不回拉、样本只纠偏、超阈值判定 seek / 缓冲追赶）：
+/// - 切行或播放态翻转 → 硬重锚到样本值（恢复播放从当前位置续扫、暂停时间不计入）；
+/// - 仅位置样本变化且平滑态时：`delta = 样本 - 外推值`，`|delta|` 超过
+///   [_resyncThresholdMs] 视为 seek / 缓冲追赶 → 硬重锚；`delta > 0`（样本略
+///   领先）→ 向前对齐；`delta <= 0` 且在阈值内（样本滞后于外推）→ 什么都不做，
+///   保持外推不回拉。
+/// - 非平滑态（暂停 / LRC 无逐字）渲染直接用样本值，无需锚。
+///
+/// 注：外推未乘播放倍速为既有行为，本次不处理（倍速 ≠ 1 时样本会周期性略
+/// 领先并触发前面对齐纠偏，但帧间速率仍按 1× 外推）。
+@visibleForTesting
+class LyricSweepAnchor {
+  LyricSweepAnchor();
+
+  /// 偏差超过此值视为 seek / 缓冲追赶，允许硬重锚跳变。
+  static const _resyncThresholdMs = 350;
+
+  int _anchorPosMs = 0;
+  Duration _anchorElapsed = Duration.zero;
+
+  /// 当前帧时钟下的外推游标。
+  int projectedAt(Duration elapsed) =>
+      _anchorPosMs + (elapsed - _anchorElapsed).inMilliseconds;
+
+  /// 硬重锚：把锚点钉到样本值与当前帧时钟上。
+  void hardReanchor(int positionMs, Duration elapsed) {
+    _anchorPosMs = positionMs;
+    _anchorElapsed = elapsed;
+  }
+
+  /// 收到一次 widget 更新时按策略处置并（必要时）重锚，返回本次处置。
+  LyricSweepReanchorAction onUpdate({
+    required bool lineChanged,
+    required bool playingChanged,
+    required bool smooth,
+    required int sampleMs,
+    required Duration elapsed,
+  }) {
+    if (lineChanged || playingChanged) {
+      hardReanchor(sampleMs, elapsed);
+      return LyricSweepReanchorAction.hardReset;
+    }
+    if (!smooth) return LyricSweepReanchorAction.keepProjection;
+    final delta = sampleMs - projectedAt(elapsed);
+    if (delta.abs() > _resyncThresholdMs) {
+      hardReanchor(sampleMs, elapsed);
+      return LyricSweepReanchorAction.hardReset;
+    }
+    if (delta > 0) {
+      hardReanchor(sampleMs, elapsed);
+      return LyricSweepReanchorAction.forwardAlign;
+    }
+    // 样本滞后于外推（delta <= 0 且未超阈值）：不回拉，保持扫光单调。
+    return LyricSweepReanchorAction.keepProjection;
+  }
+}
+
 /// 活动行：内部 Ticker 按「锚点 + elapsed」在帧间插值游标，**只重建本叶子**，
 /// 让逐字扫光从「位置流节奏（100–200ms）」变成每帧推进。
 ///
-/// 思路与桌面歌词窗 `karaoke_sweep_line.dart` 一致：父级每次位置 tick 送来新
-/// 游标即作为新锚点（切行 / seek 会跳变，也靠它纠偏）；暂停或无逐字时间轴
+/// 思路与桌面歌词窗 `karaoke_sweep_line.dart` 一致：帧间用「锚点 + elapsed」
+/// 外推，父级位置样本只作纠偏信号（见 [LyricSweepAnchor]）；暂停或无逐字时间轴
 /// （LRC）时不跑 Ticker，退回离散渲染。
 ///
 /// 空间上同样要平滑：[LyricLine.charSweepAt] 给出当前字的字内进度，当前字
@@ -822,9 +893,8 @@ class _ActiveLineState extends State<_ActiveLine>
   /// 或窗口掉帧期间流逝的墙上时间不会被算进扫光，否则恢复播放时扫光会直接
   /// 冲到整行、看起来"逐字滚动失效"。
   Duration _elapsed = Duration.zero;
-  /// 上一次锚定时的 [_elapsed] 与游标；帧间插值 = 锚点游标 + (elapsed - 锚点 elapsed)。
-  Duration _anchorElapsed = Duration.zero;
-  int _anchorPosMs = 0;
+  /// 扫光锚点（锚点游标 + 锚定时的 elapsed）；重锚策略见 [LyricSweepAnchor]。
+  final LyricSweepAnchor _anchor = LyricSweepAnchor();
 
   bool get _smooth =>
       widget.isPlaying &&
@@ -834,18 +904,26 @@ class _ActiveLineState extends State<_ActiveLine>
   @override
   void initState() {
     super.initState();
-    _anchorPosMs = widget.positionMs;
+    _anchor.hardReanchor(widget.positionMs, _elapsed);
   }
 
   @override
   void didUpdateWidget(covariant _ActiveLine oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 位置流送来新游标 / 切行 / 播放态变化 → 重锚。播放态变化必须重锚：
-    // 否则暂停期间的时间会被算进扫光。
-    if (oldWidget.positionMs != widget.positionMs ||
-        oldWidget.isPlaying != widget.isPlaying ||
-        !identical(oldWidget.line, widget.line)) {
-      _reanchor();
+    // 切行 / 播放态变化 → 硬重锚（否则暂停期间的时间会被算进扫光）；仅位置
+    // 样本变化时由锚点按「单调不回拉、阈值纠偏」策略处置（滞后样本不回拉，
+    // 超阈值判定 seek / 缓冲追赶）。非平滑态无需锚，直接跳过。
+    final lineChanged = !identical(oldWidget.line, widget.line);
+    final playingChanged = oldWidget.isPlaying != widget.isPlaying;
+    if (lineChanged || playingChanged ||
+        oldWidget.positionMs != widget.positionMs) {
+      _anchor.onUpdate(
+        lineChanged: lineChanged,
+        playingChanged: playingChanged,
+        smooth: _smooth,
+        sampleMs: widget.positionMs,
+        elapsed: _elapsed,
+      );
     }
   }
 
@@ -857,10 +935,9 @@ class _ActiveLineState extends State<_ActiveLine>
     super.dispose();
   }
 
-  /// 把当前游标钉到当前帧时钟上（切行 / seek / 暂停恢复都走这里）。
+  /// 把当前游标钉到当前帧时钟上（Ticker 启动时走这里；其余重锚走锚点策略）。
   void _reanchor() {
-    _anchorPosMs = widget.positionMs;
-    _anchorElapsed = _elapsed;
+    _anchor.hardReanchor(widget.positionMs, _elapsed);
   }
 
   void _onTick(Duration elapsed) {
@@ -871,7 +948,7 @@ class _ActiveLineState extends State<_ActiveLine>
   /// 当前帧游标：平滑态用「锚点 + Ticker 自走时间」，否则用父级离散值。
   int _currentPositionMs() {
     if (!_smooth) return widget.positionMs;
-    return _anchorPosMs + (_elapsed - _anchorElapsed).inMilliseconds;
+    return _anchor.projectedAt(_elapsed);
   }
 
   /// 平滑态 start、其余 stop。Ticker **只创建一次**：
