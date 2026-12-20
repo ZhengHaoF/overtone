@@ -193,11 +193,15 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
               children: [
                 // ---------------- 左栏：封面、歌曲信息、进度与播放控制 ----------------
                 SizedBox(
-                  width: 448,
+                  // 封面与左边框留白：实验皮肤左栏加宽 14 与左内边距增量抵消，封面尺寸不变。
+                  width: isExperimental ? 462 : 448,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 28,
-                      vertical: 16,
+                    // 封面距左边框留白：实验皮肤左内边距 28→42（+14），标准皮肤保持 28。
+                    padding: EdgeInsets.fromLTRB(
+                      isExperimental ? 42 : 28,
+                      16,
+                      28,
+                      16,
                     ),
                     child: LayoutBuilder(
                       builder: (context, colConstraints) {
@@ -832,13 +836,14 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                         const SizedBox(height: 12),
                         Expanded(
                           child: LyricPositionBuilder(
-                            builder: (context, positionMs) => LyricsView(
-                              lines: player.lyrics,
-                              positionMs: positionMs,
-                              isPlaying: player.isPlaying,
-                              status: player.lyricsStatus,
-                              onTapLine: (ms) => controller.seekTo(ms),
-                            ),
+                            builder: (context, positionMs, isPlaying) =>
+                                LyricsView(
+                                  lines: player.lyrics,
+                                  positionMs: positionMs,
+                                  isPlaying: isPlaying,
+                                  status: player.lyricsStatus,
+                                  onTapLine: (ms) => controller.seekTo(ms),
+                                ),
                           ),
                         ),
                       ],
@@ -1179,10 +1184,10 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                   ),
                 Expanded(
                   child: LyricPositionBuilder(
-                    builder: (context, positionMs) => LyricsView(
+                    builder: (context, positionMs, isPlaying) => LyricsView(
                       lines: player.lyrics,
                       positionMs: positionMs,
-                      isPlaying: player.isPlaying,
+                      isPlaying: isPlaying,
                       status: player.lyricsStatus,
                       onTapLine: (ms) => controller.seekTo(ms),
                     ),

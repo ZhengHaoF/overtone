@@ -580,9 +580,12 @@ class LanSessionController extends Notifier<LanSessionState> {
     _pingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_carConnected) _send('ping', {});
     });
-    _pongWatch = Timer.periodic(const Duration(seconds: 10), (_) {
+    // 后台/息屏时 Dart 定时器会被系统延迟数秒到十几秒，老阈值 12s 一次卡顿就误判掉线；
+    // 放宽到 35s：≤20s 的单次卡顿只耗掉容忍窗口不触发断开，真掉线时最迟 ~40s（阈值+检查间隔）
+    // 仍沿用 _onCarGone → 暂停 → 重连续播。收到 ping/pong 时 _lastPong 已清零（见消息分发）。
+    _pongWatch = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_carConnected &&
-          DateTime.now().difference(_lastPong) > const Duration(seconds: 12)) {
+          DateTime.now().difference(_lastPong) > const Duration(seconds: 35)) {
         debugPrint('[lan-ctl] heartbeat timeout, dropping car');
         _onCarGone();
       }

@@ -274,13 +274,18 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
 
     // 浏览型页面：内容铺满侧栏之外的全部宽度（与「我的」「历史」一致），
     // 不再做居中限宽——最大化窗口时两侧不会再留大片空白。
+    // 顶部安全距离：根外壳 Scaffold 无 AppBar、内容画到状态栏之下
+    // （transparent 状态栏 + edge-to-edge），首块必须叠真实的系统顶部 inset，
+    // 否则问候行会贴住状态栏/挖孔；桌面端 padding.top 为 0，口径不变。
+    final topInset = MediaQuery.paddingOf(context).top;
+
     final page = SmoothCustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               OvertoneSpacing.lg,
-              OvertoneSpacing.xl,
+              topInset + OvertoneSpacing.xl,
               OvertoneSpacing.lg,
               // 底部交给 SectionHeader 顶距，避免与「为你推荐」叠出过松的空隙。
               0,

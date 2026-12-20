@@ -25,6 +25,7 @@ import '../../shared/widgets/smooth_scroll.dart';
 import '../desktop_lyric/android_overlay/android_overlay_bridge.dart';
 import '../desktop_lyric/android_overlay/android_overlay_host.dart';
 import '../desktop_lyric/desktop_lyric_bridge.dart';
+import '../lan/lan_channel.dart';
 import '../lan/lan_session.dart';
 import '../profile/source_account.dart';
 import 'settings_controller.dart';
@@ -624,7 +625,10 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            _Section(title: '车机互联', children: const [_LanInteropTile()]),
+            _Section(
+              title: '车机互联',
+              children: const [_LanInteropTile(), _LanBatteryOptTile()],
+            ),
             _Section(
               title: context.l10n.tiaoShi,
               children: [
@@ -1148,6 +1152,47 @@ class _LanInteropTile extends ConsumerWidget {
       ),
       value: lan.autoAccept,
       onChanged: (v) => ref.read(lanSessionProvider.notifier).setAutoAccept(v),
+    );
+  }
+}
+
+/// 车机互联：电池优化豁免入口。切后台/息屏断联多半是系统电池优化冻了进程，
+/// 点击调原生打开系统豁免申请页（失败已在原生侧回退设置列表，见 LanAudio）。
+class _LanBatteryOptTile extends StatelessWidget {
+  const _LanBatteryOptTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OvertoneTheme.of(context);
+    return ListTile(
+      leading: Icon(
+        Icons.battery_saver_outlined,
+        color: theme.textSecondary,
+      ),
+      title: Text('后台运行不受限（电池优化）', style: theme.body),
+      subtitle: Text(
+        '允许后切后台/息屏时车机互联不被系统冻结，点击前往系统设置允许后台运行',
+        style: theme.caption,
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () async {
+        try {
+          final ok = await LanChannel.instance.invoke<bool>(
+            'requestIgnoreBatteryOptimizations',
+          );
+          if (ok != true && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('未能打开系统电池优化设置，请在系统设置中手动允许后台运行')),
+            );
+          }
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('未能打开系统电池优化设置，请在系统设置中手动允许后台运行')),
+            );
+          }
+        }
+      },
     );
   }
 }

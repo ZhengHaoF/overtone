@@ -369,7 +369,11 @@ class PlayerController extends Notifier<PlayerState> {
       // The media-session extrapolation can run ahead while libmpv buffers.
       // Do not let that independent clock starve the actual UI cursor forever.
       // Still reject stale/backwards engine samples; seek resets this cursor.
-      if (ms > position.value) position.value = ms;
+      // UI 游标只在「意图播放」时随样本前进：暂停意图（_wantPlaying=false）
+      // 后引擎迟到/外推出的前进样本若继续写入，进度条与逐字扫光都会在
+      // 暂停后继续走（_ActiveLine 的 Ticker 虽停，离散游标仍在被推着走）。
+      // seek 走 seekTo() 直接写游标，不受此闸影响。
+      if (_wantPlaying && ms > position.value) position.value = ms;
       // 实听采样（同享上方闸门：只统计当前源的样本，见 [_listenSample]）。
       _listenSample(ms);
       // The engine sample is deliberately NOT forwarded to the media
@@ -1972,18 +1976,28 @@ final lyricTimeOffsetMsProvider = Provider<int>((ref) {
 ///
 /// 只在渲染歌词时用——进度条 / 时间标签必须用 [PlayerPositionBuilder] 拿
 /// 原始游标，否则显示的播放进度会被偏移量带偏。
+///
+/// [isPlaying] 由本控件自行 `select` 订阅后直传：若改由外层页面在闭包里
+/// 捕获 `player.isPlaying`，页面不重建的任何时刻（路由过渡/被覆盖期）
+/// 闭包都会停留在旧播放态，活动行的扫光 Ticker 便不会停——暂停后逐字
+/// 扫光靠「锚点 + elapsed」继续自走。订阅在此，播放态翻转必触发本控件
+/// 重建、给歌词视图送上新鲜值，Ticker 随即停住。
 class LyricPositionBuilder extends ConsumerWidget {
   const LyricPositionBuilder({super.key, required this.builder});
 
-  final Widget Function(BuildContext context, int positionMs) builder;
+  final Widget Function(BuildContext context, int positionMs, bool isPlaying)
+  builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final offsetMs = ref.watch(lyricTimeOffsetMsProvider);
+    final isPlaying = ref.watch(
+      playerControllerProvider.select((s) => s.isPlaying),
+    );
     final listenable = ref.watch(playerPositionProvider);
     return ValueListenableBuilder<int>(
       valueListenable: listenable,
-      builder: (context, ms, _) => builder(context, ms + offsetMs),
+      builder: (context, ms, _) => builder(context, ms + offsetMs, isPlaying),
     );
   }
 }

@@ -12,6 +12,8 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.provider.Settings
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -98,7 +100,8 @@ class LanAudioPlugin private constructor(private val appContext: Context) {
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
-        val svc = serviceOr(call.method != "stopService")
+        // stopService 与电池优化入口不顺带把前台服务拉起来
+        val svc = serviceOr(call.method != "stopService" && call.method != "requestIgnoreBatteryOptimizations")
         when (call.method) {
             "start" -> {
                 if (svc != null) result.success(true)
@@ -201,12 +204,39 @@ class LanAudioPlugin private constructor(private val appContext: Context) {
                     "clientConnected" to (s?.clientConnected?.get() ?: false),
                 ))
             }
+            "requestIgnoreBatteryOptimizations" -> {
+                result.success(requestIgnoreBatteryOptimizations())
+            }
             "stopService" -> {
                 appContext.stopService(Intent(appContext, LanAudioService::class.java))
                 result.success(true)
             }
             else -> result.notImplemented()
         }
+    }
+
+    /**
+     * 打开系统电池优化豁免申请页（国产 ROM 后台冻结进程的引导入口）。
+     * 先试 ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS（带 package: uri 直达弹窗），
+     * 失败回退 ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS 设置列表；均失败只打 Log 返回 false。
+     */
+    private fun requestIgnoreBatteryOptimizations(): Boolean {
+        val intents = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${appContext.packageName}")
+            },
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        )
+        for (intent in intents) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                appContext.startActivity(intent)
+                return true
+            } catch (e: Exception) {
+                Log.w(LanAudioBus.TAG, "[lan-audio] open battery optimization settings failed: ${e.message}")
+            }
+        }
+        return false
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -253,6 +283,12 @@ class LanAudioService : Service() {
      * 「不该睡」的时间撑住（厂商的「后台冻结」仍需用户在系统里加白名单）。
      */
     private var sessionWakeLock: android.os.PowerManager.WakeLock? = null
+
+    /**
+     * 与 WakeLock 并行的会话期 WifiLock：只持 CPU 锁时息屏后 Wi-Fi 省电仍会让射频深度休眠、
+     * 局域网包被丢，心跳/音频就断。会话期间以 FULL_LOW_LATENCY 阻止 Wi-Fi 休眠。
+     */
+    private var sessionWifiLock: WifiManager.WifiLock? = null
 
     // 对 Dart 暴露的状态
     val loaded = AtomicBoolean(false)
@@ -308,6 +344,7 @@ class LanAudioService : Service() {
         LanAudioBus.onServiceDestroyed()
         sessionActive.set(false)
         releaseSessionWakeLock()
+        releaseSessionWifiLock()
         stopDecodeInternal()
         closeClient()
         try { server?.close() } catch (_: Exception) {}
@@ -413,8 +450,10 @@ class LanAudioService : Service() {
         Log.i(LanAudioBus.TAG, "[lan-audio] sessionActive=$active")
         if (active) {
             acquireSessionWakeLock()
+            acquireSessionWifiLock()
         } else {
             releaseSessionWakeLock()
+            releaseSessionWifiLock()
             // 车机没了就停，不再按墙钟空放整首歌；解码位置/解码器保留，重连续播
             freezeForClientLoss(notifyDart = false)
             closeClient()
@@ -442,6 +481,36 @@ class LanAudioService : Service() {
         } catch (e: Exception) {
             Log.w(LanAudioBus.TAG, "[lan-audio] acquire wakelock failed: ${e.message}")
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireSessionWifiLock() {
+        if (sessionWifiLock?.isHeld == true) return
+        try {
+            val wm = getSystemService(Context.WIFI_SERVICE) as WifiManager
+            // Q+ 用低延迟模式（省电且不抬高射频功耗），低版本回退 HIGH_PERF；常量本身已弃用故 suppress
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            sessionWifiLock = wm.createWifiLock(mode, "overtone:lan-session-wifi").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            Log.i(LanAudioBus.TAG, "[lan-audio] session wifi lock acquired")
+        } catch (e: Exception) {
+            Log.w(LanAudioBus.TAG, "[lan-audio] acquire wifi lock failed: ${e.message}")
+        }
+    }
+
+    private fun releaseSessionWifiLock() {
+        try {
+            sessionWifiLock?.let { if (it.isHeld) it.release() }
+        } catch (e: Exception) {
+            Log.w(LanAudioBus.TAG, "[lan-audio] release wifi lock failed: ${e.message}")
+        }
+        sessionWifiLock = null
     }
 
     private fun releaseSessionWakeLock() {

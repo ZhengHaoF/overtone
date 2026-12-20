@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -177,15 +179,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     const inputRadius = OvertoneRadius.button;
     final state = ref.watch(searchControllerProvider);
 
+    // 顶部安全距离：无 AppBar 时标题行直接顶到屏幕上沿，手机端要叠系统顶部
+    // inset（状态栏/挖孔）再加呼吸量；桌面端 inset 为 0，保底原来的 28。
+    final topInset = MediaQuery.paddingOf(context).top;
+    final headerTop = math.max(28.0, topInset + 12);
+
     return Scaffold(
       // 不用 AppBar：桌面端 AppBar 背景与页面底色相同，顶部留白会被吞掉，
       // 且标题行会紧贴窗口顶。改用手动标题行 + 显式留白，拉开与顶部的呼吸。
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               OvertoneSpacing.lg,
-              28,
+              headerTop,
               OvertoneSpacing.lg,
               0,
             ),
